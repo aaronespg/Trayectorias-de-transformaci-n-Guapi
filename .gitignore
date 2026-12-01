@@ -1,0 +1,10 @@
+# Bloqueo total por defecto: ningun archivo interno o privado sale del repositorio
+*
+
+# Permitir unicamente los archivos publicos de GitHub Pages y la carpeta compartida
+!.gitignore
+!README.md
+!index.html
+!Compartido - Trayectorias de transformación para la pesca artesanal y agricultura/
+!Compartido - Trayectorias de transformación para la pesca artesanal y agricultura/**/
+!Compartido - Trayectorias de transformación para la pesca artesanal y agricultura/**
