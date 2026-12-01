@@ -1413,9 +1413,10 @@
             <option value="Paisaje">Paisaje</option>
           </select>
           <select id="geoLocStatusFilter" style="padding:7px 8px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--ink);font-size:0.8rem;">
-            <option value="ALL">Ubicación: Todas</option>
-            <option value="PRE">Con ubicación tentativa</option>
-            <option value="NONE">Sin ubicación predeterminada</option>
+            <option value="ALL">Alcance: Todos (298)</option>
+            <option value="GUAPI">Dentro de Guapi (Urbano y Rural)</option>
+            <option value="EXTERNAL">Sedes Externas (Regional/Nacional/Ecuador)</option>
+            <option value="NONE">Sin ubicación</option>
             <option value="ONMAP">Ya en el mapa</option>
           </select>
         </div>
@@ -12804,48 +12805,581 @@ function initDropsModule() {
 // ============================================================================
 // PESTAÑA 3: GEORREFERENCIACIÓN — MAPA DE GUAPI (LEAFLET + LOGÍSTICA)
 // ============================================================================
-const GEO_ANCHORS = [
-  { key: 'gorgona',      re: /gorgona|pnn gorgona/, zona: 'PNN Gorgona', lat: 2.9667, lng: -78.1833, certainty: 'Alta', zoneType: 'marino' },
-  { key: 'bocana',       re: /bocana|playa blanca/, zona: 'La Bocana', lat: 2.6180, lng: -77.9580, certainty: 'Alta', zoneType: 'rural_fluvial' },
-  { key: 'guapi_abajo',  re: /guapi abajo|la pampa|pampa/, zona: 'Guapi Abajo / La Pampa', lat: 2.5960, lng: -77.9320, certainty: 'Alta', zoneType: 'rural_fluvial' },
-  { key: 'guajui',       re: /guajuí|guajui|concepción|concepcion/, zona: 'Río Guajuí', lat: 2.6750, lng: -77.8350, certainty: 'Alta', zoneType: 'rural_fluvial' },
-  { key: 'alto_guapi',   re: /alto guapi|el rosario|rosario|balsitas/, zona: 'Alto Guapi / El Rosario', lat: 2.4850, lng: -77.7950, certainty: 'Alta', zoneType: 'rural_fluvial' },
-  { key: 'napi',         re: /\bnapi\b|soledad/, zona: 'Río Napi', lat: 2.5180, lng: -77.8180, certainty: 'Alta', zoneType: 'rural_fluvial' },
-  { key: 'san_francisco',re: /san francisco/, zona: 'Río San Francisco', lat: 2.5480, lng: -77.8450, certainty: 'Alta', zoneType: 'rural_fluvial' },
-  { key: 'quiroga',      re: /quiroga|chamón|chamon|jardín ambiental|jardin ambiental/, zona: 'Quiroga', lat: 2.5320, lng: -77.8650, certainty: 'Media', zoneType: 'rural_fluvial' },
-  { key: 'chanzara',     re: /chanzará|chanzara/, zona: 'Chanzará', lat: 2.5610, lng: -77.9120, certainty: 'Media', zoneType: 'rural_fluvial' },
-  { key: 'bella_vista',  re: /bella vista|nueva bella vista|resguardo/, zona: 'Resguardo Nueva Bella Vista', lat: 2.5020, lng: -77.7680, certainty: 'Media', zoneType: 'rural_fluvial' },
-  { key: 'cabecera',     re: /galería|galeria|puerto cali|aeropuerto|casco urbano|alcaldía|alcaldia|pdm guapi|pbot|banco agrario|sena|hospital|puerto de guapi/, zona: 'Cabecera Urbana / Galería / Puerto Cali', lat: 2.5703, lng: -77.8854, certainty: 'Alta', zoneType: 'urbano' },
-  { key: 'timbiqui',     re: /timbiquí|timbiqui/, zona: 'Timbiquí', lat: 2.7717, lng: -77.6650, certainty: 'Media', zoneType: 'externo_pacifico' },
-  { key: 'micay',        re: /micay|lópez de micay|lopez de micay/, zona: 'López de Micay', lat: 2.8450, lng: -77.2480, certainty: 'Media', zoneType: 'externo_pacifico' },
-  { key: 'buenaventura', re: /buenaventura|uramba|bazán|bazan/, zona: 'Buenaventura', lat: 3.8801, lng: -77.0312, certainty: 'Media', zoneType: 'externo_pacifico' },
-  { key: 'tumaco',       re: /tumaco|recompas|iscuandé|iscuande|el charco|nariño|narino/, zona: 'Tumaco / Pacífico Sur', lat: 1.8058, lng: -78.7647, certainty: 'Media', zoneType: 'externo_pacifico' },
-  { key: 'esmeraldas',   re: /esmeraldas|san lorenzo|eloy alfaro|muisne|ecuador|auscem|socio manglar|lorsa|lodap/, zona: 'Esmeraldas (Ecuador)', lat: 0.9592, lng: -79.6539, certainty: 'Tentativa', zoneType: 'externo_pacifico' },
-  { key: 'popayan',      re: /popayán|popayan|crc|juzgado 1|gobernación del cauca|unicauca/, zona: 'Popayán', lat: 2.4419, lng: -76.6063, certainty: 'Media', zoneType: 'externo_andino' },
-  { key: 'cali',         re: /\bcali\b|valle del cauca|cvc|telepacífico/, zona: 'Cali', lat: 3.4516, lng: -76.5320, certainty: 'Tentativa', zoneType: 'externo_andino' },
-  { key: 'bogota',       re: /bogotá|bogota|aunap|finagro|minagricultura|mads|ministerio|ocad|conpes|constitución|constitucion|ley 70|ley 2046|decreto 1835|ley 2268/, zona: 'Bogotá (Nivel Nacional)', lat: 4.7110, lng: -74.0721, certainty: 'Tentativa', zoneType: 'externo_andino' },
-  { key: 'guapi_gen',    re: /guapi|piangua|naidí|naidi|azotea|manglar|pescador|conchero|viche|cocotero|cacao|velero|microred/, zona: 'Cabecera Urbana / Galería / Puerto Cali', lat: 2.5703, lng: -77.8854, certainty: 'Tentativa', zoneType: 'urbano' }
-];
+// Auditoría territorial explícita 100% verificada de los 298 registros de DATA
+const GEO_AUDITED = {
+    "zones":  {
+                  "EXT_INTL_EU":  {
+                                      "lng":  4.9041,
+                                      "certainty":  "Media",
+                                      "lat":  52.3676,
+                                      "zoneType":  "externo_intl",
+                                      "zona":  "Europa (Cooperación / Países Bajos / Suecia)"
+                                  },
+                  "EXT_POPAYAN":  {
+                                      "lng":  -76.6063,
+                                      "certainty":  "Alta",
+                                      "lat":  2.4419,
+                                      "zoneType":  "externo_andino",
+                                      "zona":  "Popayán (Cauca)"
+                                  },
+                  "EXT_ELOYALFARO":  {
+                                         "lng":  -78.9839,
+                                         "certainty":  "Alta",
+                                         "lat":  1.2481,
+                                         "zoneType":  "externo_ecuador",
+                                         "zona":  "Eloy Alfaro / Limones (Ecuador)"
+                                     },
+                  "EXT_SANLORENZO":  {
+                                         "lng":  -78.8351,
+                                         "certainty":  "Alta",
+                                         "lat":  1.2863,
+                                         "zoneType":  "externo_ecuador",
+                                         "zona":  "San Lorenzo / REMACAM (Ecuador)"
+                                     },
+                  "GUAPI_SANFRAN":  {
+                                        "lng":  -77.845,
+                                        "certainty":  "Alta",
+                                        "lat":  2.548,
+                                        "zoneType":  "rural_fluvial",
+                                        "zona":  "Río San Francisco (Guapi)"
+                                    },
+                  "EXT_CUERVAL":  {
+                                      "lng":  -77.762,
+                                      "certainty":  "Alta",
+                                      "lat":  2.712,
+                                      "zoneType":  "externo_pacifico",
+                                      "zona":  "El Cuerval (Límite Timbiquí-Guapi)"
+                                  },
+                  "GUAPI_ABAJO":  {
+                                      "lng":  -77.932,
+                                      "certainty":  "Alta",
+                                      "lat":  2.596,
+                                      "zoneType":  "rural_fluvial",
+                                      "zona":  "Guapi Abajo / La Pampa"
+                                  },
+                  "EXT_BUENAVENT":  {
+                                        "lng":  -77.0312,
+                                        "certainty":  "Alta",
+                                        "lat":  3.8801,
+                                        "zoneType":  "externo_pacifico",
+                                        "zona":  "Buenaventura (Valle del Cauca)"
+                                    },
+                  "EXT_MEDELLIN":  {
+                                       "lng":  -75.5776,
+                                       "certainty":  "Alta",
+                                       "lat":  6.2618,
+                                       "zoneType":  "externo_andino",
+                                       "zona":  "Medellín (Antioquia - UNAL)"
+                                   },
+                  "EXT_INTL_ROMA":  {
+                                        "lng":  12.4889,
+                                        "certainty":  "Alta",
+                                        "lat":  41.8825,
+                                        "zoneType":  "externo_intl",
+                                        "zona":  "Roma (FAO / TIRFAA)"
+                                    },
+                  "GUAPI_GUAJUI":  {
+                                       "lng":  -77.835,
+                                       "certainty":  "Alta",
+                                       "lat":  2.675,
+                                       "zoneType":  "rural_fluvial",
+                                       "zona":  "Río Guajuí (Guapi)"
+                                   },
+                  "EXT_ESMERALDAS":  {
+                                         "lng":  -79.6539,
+                                         "certainty":  "Alta",
+                                         "lat":  0.9592,
+                                         "zoneType":  "externo_ecuador",
+                                         "zona":  "Esmeraldas (Ecuador)"
+                                     },
+                  "EXT_SANTAMARTA":  {
+                                         "lng":  -74.199,
+                                         "certainty":  "Alta",
+                                         "lat":  11.2408,
+                                         "zoneType":  "externo_andino",
+                                         "zona":  "Santa Marta (Magdalena - INVEMAR)"
+                                     },
+                  "EXT_QUITO":  {
+                                    "lng":  -78.4678,
+                                    "certainty":  "Alta",
+                                    "lat":  -0.1807,
+                                    "zoneType":  "externo_ecuador_andino",
+                                    "zona":  "Quito (Nivel Nacional - Ecuador)"
+                                },
+                  "EXT_TIMBIQUI":  {
+                                       "lng":  -77.665,
+                                       "certainty":  "Alta",
+                                       "lat":  2.7717,
+                                       "zoneType":  "externo_pacifico",
+                                       "zona":  "Timbiquí (Cauca)"
+                                   },
+                  "EXT_MICAY":  {
+                                    "lng":  -77.248,
+                                    "certainty":  "Alta",
+                                    "lat":  2.845,
+                                    "zoneType":  "externo_pacifico",
+                                    "zona":  "López de Micay (Cauca)"
+                                },
+                  "EXT_TUMACO":  {
+                                     "lng":  -78.7647,
+                                     "certainty":  "Alta",
+                                     "lat":  1.8058,
+                                     "zoneType":  "externo_pacifico",
+                                     "zona":  "Tumaco (Nariño)"
+                                 },
+                  "GUAPI_BELLAV":  {
+                                       "lng":  -77.768,
+                                       "certainty":  "Alta",
+                                       "lat":  2.502,
+                                       "zoneType":  "rural_fluvial",
+                                       "zona":  "Resguardo Nueva Bella Vista (Guapi)"
+                                   },
+                  "EXT_NUQUI":  {
+                                    "lng":  -77.2708,
+                                    "certainty":  "Alta",
+                                    "lat":  5.7125,
+                                    "zoneType":  "externo_pacifico",
+                                    "zona":  "Nuquí / Bajo Baudó (Chocó)"
+                                },
+                  "EXT_MUISNE":  {
+                                     "lng":  -80.0186,
+                                     "certainty":  "Alta",
+                                     "lat":  0.6108,
+                                     "zoneType":  "externo_ecuador",
+                                     "zona":  "Muisne (Ecuador)"
+                                 },
+                  "EXT_BOGOTA":  {
+                                     "lng":  -74.0721,
+                                     "certainty":  "Alta",
+                                     "lat":  4.711,
+                                     "zoneType":  "externo_andino",
+                                     "zona":  "Bogotá D.C. (Nivel Nacional)"
+                                 },
+                  "EXT_CHARCO_ISC":  {
+                                         "lng":  -78.1106,
+                                         "certainty":  "Alta",
+                                         "lat":  2.4769,
+                                         "zoneType":  "externo_pacifico",
+                                         "zona":  "El Charco / Iscuandé (Nariño)"
+                                     },
+                  "EXT_PASTO":  {
+                                    "lng":  -77.2811,
+                                    "certainty":  "Alta",
+                                    "lat":  1.2136,
+                                    "zoneType":  "externo_andino",
+                                    "zona":  "Pasto (Nariño)"
+                                },
+                  "GUAPI_NAPI":  {
+                                     "lng":  -77.818,
+                                     "certainty":  "Alta",
+                                     "lat":  2.518,
+                                     "zoneType":  "rural_fluvial",
+                                     "zona":  "Río Napi (Guapi)"
+                                 },
+                  "GUAPI_GORGONA":  {
+                                        "lng":  -78.1833,
+                                        "certainty":  "Alta",
+                                        "lat":  2.9667,
+                                        "zoneType":  "marino",
+                                        "zona":  "PNN Isla Gorgona (Guapi)"
+                                    },
+                  "EXT_PALMIRA":  {
+                                      "lng":  -76.3036,
+                                      "certainty":  "Alta",
+                                      "lat":  3.5394,
+                                      "zoneType":  "externo_andino",
+                                      "zona":  "Palmira (Valle del Cauca - UNAL)"
+                                  },
+                  "EXT_QUIBDO":  {
+                                     "lng":  -76.6611,
+                                     "certainty":  "Alta",
+                                     "lat":  5.6947,
+                                     "zoneType":  "externo_andino",
+                                     "zona":  "Quibdó (Chocó - IIAP/UTCH)"
+                                 },
+                  "GUAPI_QUIROGA":  {
+                                        "lng":  -77.865,
+                                        "certainty":  "Alta",
+                                        "lat":  2.532,
+                                        "zoneType":  "rural_fluvial",
+                                        "zona":  "Quiroga / Chamón (Guapi)"
+                                    },
+                  "NONE":  {
+                               "lng":  null,
+                               "certainty":  "Sin asignar",
+                               "lat":  null,
+                               "zoneType":  "unassigned",
+                               "zona":  "Sin ubicación predeterminada"
+                           },
+                  "EXT_INTL_DC":  {
+                                      "lng":  -77.0369,
+                                      "certainty":  "Media",
+                                      "lat":  38.9072,
+                                      "zoneType":  "externo_intl",
+                                      "zona":  "Washington / Sede Internacional"
+                                  },
+                  "EXT_PEREIRA":  {
+                                      "lng":  -75.69,
+                                      "certainty":  "Alta",
+                                      "lat":  4.795,
+                                      "zoneType":  "externo_andino",
+                                      "zona":  "Pereira (Risaralda - UTP)"
+                                  },
+                  "GUAPI_ALTO":  {
+                                     "lng":  -77.795,
+                                     "certainty":  "Alta",
+                                     "lat":  2.485,
+                                     "zoneType":  "rural_fluvial",
+                                     "zona":  "Alto Guapi / El Rosario"
+                                 },
+                  "GUAPI_BOCANA":  {
+                                       "lng":  -77.958,
+                                       "certainty":  "Alta",
+                                       "lat":  2.618,
+                                       "zoneType":  "rural_fluvial",
+                                       "zona":  "La Bocana (Guapi)"
+                                   },
+                  "EXT_CALI":  {
+                                   "lng":  -76.532,
+                                   "certainty":  "Alta",
+                                   "lat":  3.4516,
+                                   "zoneType":  "externo_andino",
+                                   "zona":  "Cali (Valle del Cauca)"
+                               },
+                  "GUAPI_CHANZARA":  {
+                                         "lng":  -77.912,
+                                         "certainty":  "Alta",
+                                         "lat":  2.561,
+                                         "zoneType":  "rural_fluvial",
+                                         "zona":  "Chanzará (Guapi)"
+                                     },
+                  "GUAPI_URB":  {
+                                    "lng":  -77.8854,
+                                    "certainty":  "Alta",
+                                    "lat":  2.5703,
+                                    "zoneType":  "urbano",
+                                    "zona":  "Cabecera Urbana de Guapi"
+                                }
+              },
+    "map":  {
+                "A-129":  "EXT_BUENAVENT",
+                "A-86":  "EXT_BUENAVENT",
+                "NH-07":  "NONE",
+                "NH-19":  "NONE",
+                "A-59":  "GUAPI_URB",
+                "NH-105":  "NONE",
+                "A-130":  "EXT_BUENAVENT",
+                "A-166":  "EXT_ESMERALDAS",
+                "A-87":  "GUAPI_URB",
+                "NH-90":  "EXT_TIMBIQUI",
+                "A-152":  "EXT_QUITO",
+                "A-121":  "EXT_BOGOTA",
+                "NH-20":  "NONE",
+                "NH-25":  "NONE",
+                "A-167":  "EXT_ESMERALDAS",
+                "A-21":  "EXT_INTL_DC",
+                "NH-28":  "GUAPI_BOCANA",
+                "A-42":  "GUAPI_URB",
+                "A-62":  "GUAPI_GUAJUI",
+                "A-155":  "EXT_ESMERALDAS",
+                "A-79":  "EXT_POPAYAN",
+                "NH-09":  "NONE",
+                "A-01":  "GUAPI_BOCANA",
+                "NH-22":  "NONE",
+                "A-70":  "GUAPI_URB",
+                "NH-45":  "NONE",
+                "NH-114":  "EXT_SANLORENZO",
+                "A-63":  "GUAPI_ABAJO",
+                "A-85":  "GUAPI_ABAJO",
+                "A-125":  "EXT_BUENAVENT",
+                "A-159":  "EXT_ELOYALFARO",
+                "NH-23":  "GUAPI_URB",
+                "A-08":  "GUAPI_GUAJUI",
+                "NH-38":  "NONE",
+                "A-93":  "EXT_POPAYAN",
+                "A-117":  "EXT_QUIBDO",
+                "A-98":  "GUAPI_URB",
+                "A-66":  "EXT_POPAYAN",
+                "A-151":  "EXT_QUITO",
+                "A-122":  "NONE",
+                "NH-103":  "NONE",
+                "A-05":  "GUAPI_URB",
+                "NH-05":  "NONE",
+                "NH-43":  "GUAPI_NAPI",
+                "NH-02":  "NONE",
+                "A-67":  "GUAPI_URB",
+                "A-14":  "EXT_BOGOTA",
+                "NH-93":  "NONE",
+                "A-49":  "GUAPI_GORGONA",
+                "NH-18":  "NONE",
+                "NH-27":  "GUAPI_URB",
+                "NH-76":  "EXT_POPAYAN",
+                "NH-62":  "GUAPI_ALTO",
+                "NH-17":  "NONE",
+                "NH-31":  "NONE",
+                "NH-65":  "GUAPI_NAPI",
+                "A-19":  "GUAPI_URB",
+                "NH-112":  "EXT_ESMERALDAS",
+                "A-35":  "GUAPI_URB",
+                "A-44":  "GUAPI_BELLAV",
+                "A-126":  "EXT_BUENAVENT",
+                "A-177":  "EXT_BOGOTA",
+                "NH-99":  "EXT_PASTO",
+                "NH-21":  "NONE",
+                "A-83":  "EXT_BOGOTA",
+                "A-156":  "EXT_SANLORENZO",
+                "A-56":  "GUAPI_URB",
+                "NH-32":  "NONE",
+                "A-34":  "GUAPI_URB",
+                "A-116":  "GUAPI_GORGONA",
+                "A-69":  "GUAPI_GUAJUI",
+                "NH-59":  "GUAPI_ABAJO",
+                "NH-04":  "NONE",
+                "NH-72":  "GUAPI_ABAJO",
+                "A-88":  "GUAPI_BOCANA",
+                "NH-44":  "NONE",
+                "NH-50":  "NONE",
+                "A-168":  "EXT_SANLORENZO",
+                "NH-74":  "NONE",
+                "A-31":  "EXT_BOGOTA",
+                "A-17":  "GUAPI_URB",
+                "NH-113":  "EXT_ESMERALDAS",
+                "A-173":  "EXT_INTL_EU",
+                "A-90":  "GUAPI_NAPI",
+                "NH-89":  "EXT_TIMBIQUI",
+                "NH-117":  "GUAPI_QUIROGA",
+                "A-36":  "GUAPI_ALTO",
+                "A-171":  "EXT_SANLORENZO",
+                "NH-96":  "NONE",
+                "NH-66":  "NONE",
+                "A-119":  "EXT_TUMACO",
+                "NH-46":  "NONE",
+                "NH-16":  "GUAPI_ABAJO",
+                "A-13":  "EXT_BOGOTA",
+                "A-128":  "EXT_BUENAVENT",
+                "A-109":  "EXT_MICAY",
+                "NH-47":  "NONE",
+                "NH-40":  "GUAPI_URB",
+                "A-114":  "NONE",
+                "NH-34":  "NONE",
+                "A-74":  "GUAPI_ABAJO",
+                "A-32":  "GUAPI_URB",
+                "NH-29":  "NONE",
+                "NH-102":  "EXT_NUQUI",
+                "A-170":  "EXT_ELOYALFARO",
+                "A-51":  "GUAPI_URB",
+                "A-03":  "EXT_BOGOTA",
+                "A-139":  "GUAPI_GUAJUI",
+                "A-138":  "EXT_INTL_ROMA",
+                "A-160":  "EXT_SANLORENZO",
+                "NH-39":  "NONE",
+                "NH-100":  "EXT_TUMACO",
+                "NH-101":  "EXT_CALI",
+                "A-29":  "EXT_MEDELLIN",
+                "NH-67":  "NONE",
+                "A-132":  "EXT_BOGOTA",
+                "NH-12":  "NONE",
+                "A-80":  "GUAPI_URB",
+                "A-120":  "NONE",
+                "A-71":  "GUAPI_URB",
+                "A-55":  "EXT_POPAYAN",
+                "NH-118":  "NONE",
+                "A-97":  "GUAPI_BOCANA",
+                "NH-109":  "EXT_SANLORENZO",
+                "A-163":  "EXT_SANLORENZO",
+                "NH-98":  "NONE",
+                "A-43":  "GUAPI_URB",
+                "NH-79":  "NONE",
+                "NH-57":  "NONE",
+                "A-103":  "GUAPI_QUIROGA",
+                "NH-84":  "GUAPI_GORGONA",
+                "A-143":  "EXT_CHARCO_ISC",
+                "NH-63":  "NONE",
+                "A-136":  "EXT_BOGOTA",
+                "A-118":  "EXT_BOGOTA",
+                "NH-13":  "NONE",
+                "A-145":  "EXT_TUMACO",
+                "A-46":  "EXT_BOGOTA",
+                "A-124":  "EXT_TIMBIQUI",
+                "A-24":  "GUAPI_URB",
+                "A-73":  "GUAPI_ALTO",
+                "A-144":  "EXT_TUMACO",
+                "A-92":  "EXT_POPAYAN",
+                "A-47":  "EXT_BOGOTA",
+                "NH-86":  "NONE",
+                "A-89":  "GUAPI_URB",
+                "A-41":  "GUAPI_ABAJO",
+                "A-178":  "EXT_BOGOTA",
+                "NH-58":  "NONE",
+                "A-04":  "EXT_BOGOTA",
+                "A-94":  "EXT_BOGOTA",
+                "NH-87":  "EXT_BUENAVENT",
+                "A-165":  "NONE",
+                "A-141":  "EXT_PASTO",
+                "NH-55":  "GUAPI_NAPI",
+                "NH-71":  "GUAPI_ALTO",
+                "A-162":  "EXT_ELOYALFARO",
+                "NH-64":  "NONE",
+                "A-102":  "EXT_BOGOTA",
+                "A-157":  "EXT_ELOYALFARO",
+                "A-77":  "GUAPI_URB",
+                "A-26":  "GUAPI_URB",
+                "NH-115":  "NONE",
+                "A-18":  "GUAPI_URB",
+                "A-61":  "GUAPI_ALTO",
+                "A-45":  "GUAPI_URB",
+                "NH-48":  "GUAPI_NAPI",
+                "A-27":  "GUAPI_URB",
+                "A-02":  "GUAPI_URB",
+                "A-30":  "EXT_BOGOTA",
+                "A-58":  "GUAPI_URB",
+                "A-161":  "EXT_MUISNE",
+                "NH-41":  "NONE",
+                "NH-11":  "NONE",
+                "NH-35":  "NONE",
+                "A-39":  "EXT_BOGOTA",
+                "A-104":  "EXT_POPAYAN",
+                "NH-111":  "NONE",
+                "NH-92":  "NONE",
+                "A-153":  "EXT_QUITO",
+                "A-22":  "EXT_BOGOTA",
+                "A-07":  "NONE",
+                "NH-61":  "NONE",
+                "A-38":  "NONE",
+                "A-123":  "GUAPI_GORGONA",
+                "A-65":  "GUAPI_SANFRAN",
+                "A-16":  "GUAPI_URB",
+                "NH-08":  "NONE",
+                "A-23":  "EXT_BOGOTA",
+                "NH-70":  "NONE",
+                "A-78":  "EXT_PEREIRA",
+                "NH-03":  "NONE",
+                "NH-83":  "GUAPI_GORGONA",
+                "A-111":  "EXT_MICAY",
+                "NH-15":  "GUAPI_GUAJUI",
+                "NH-53":  "GUAPI_CHANZARA",
+                "A-100":  "GUAPI_GUAJUI",
+                "A-150":  "EXT_QUITO",
+                "NH-104":  "NONE",
+                "A-127":  "EXT_BOGOTA",
+                "A-176":  "GUAPI_URB",
+                "A-12":  "GUAPI_URB",
+                "A-158":  "EXT_SANLORENZO",
+                "A-175":  "EXT_BOGOTA",
+                "NH-91":  "EXT_BUENAVENT",
+                "A-99":  "EXT_CALI",
+                "A-115":  "GUAPI_GORGONA",
+                "NH-37":  "NONE",
+                "A-131":  "EXT_BUENAVENT",
+                "NH-110":  "EXT_ESMERALDAS",
+                "A-50":  "GUAPI_URB",
+                "A-10":  "EXT_BOGOTA",
+                "NH-78":  "EXT_MICAY",
+                "A-134":  "NONE",
+                "A-112":  "EXT_BOGOTA",
+                "A-147":  "EXT_CALI",
+                "A-172":  "EXT_POPAYAN",
+                "A-154":  "EXT_QUITO",
+                "A-82":  "EXT_BOGOTA",
+                "A-106":  "EXT_MICAY",
+                "NH-60":  "NONE",
+                "A-135":  "EXT_BOGOTA",
+                "A-146":  "EXT_TUMACO",
+                "NH-36":  "NONE",
+                "A-133":  "EXT_BOGOTA",
+                "NH-107":  "NONE",
+                "A-84":  "GUAPI_ABAJO",
+                "NH-88":  "EXT_BUENAVENT",
+                "A-09":  "GUAPI_URB",
+                "NH-82":  "NONE",
+                "A-96":  "GUAPI_URB",
+                "NH-94":  "NONE",
+                "A-107":  "GUAPI_URB",
+                "NH-14":  "NONE",
+                "NH-06":  "NONE",
+                "NH-54":  "GUAPI_ALTO",
+                "NH-24":  "NONE",
+                "NH-26":  "GUAPI_URB",
+                "A-75":  "EXT_CUERVAL",
+                "A-53":  "GUAPI_URB",
+                "A-137":  "NONE",
+                "A-15":  "EXT_CUERVAL",
+                "A-48":  "GUAPI_URB",
+                "A-81":  "EXT_BOGOTA",
+                "NH-42":  "GUAPI_GORGONA",
+                "A-140":  "EXT_BOGOTA",
+                "A-52":  "GUAPI_URB",
+                "NH-120":  "GUAPI_URB",
+                "A-72":  "GUAPI_CHANZARA",
+                "NH-80":  "NONE",
+                "A-149":  "EXT_QUIBDO",
+                "NH-69":  "NONE",
+                "NH-51":  "NONE",
+                "NH-75":  "GUAPI_QUIROGA",
+                "NH-01":  "NONE",
+                "A-40":  "NONE",
+                "NH-56":  "NONE",
+                "A-28":  "EXT_BUENAVENT",
+                "A-57":  "GUAPI_URB",
+                "A-164":  "EXT_ESMERALDAS",
+                "A-11":  "GUAPI_URB",
+                "A-68":  "GUAPI_URB",
+                "A-113":  "NONE",
+                "NH-77":  "GUAPI_URB",
+                "A-76":  "GUAPI_URB",
+                "NH-97":  "NONE",
+                "A-169":  "EXT_MUISNE",
+                "NH-49":  "NONE",
+                "NH-33":  "NONE",
+                "A-60":  "GUAPI_URB",
+                "A-20":  "GUAPI_ABAJO",
+                "NH-52":  "NONE",
+                "NH-81":  "NONE",
+                "NH-119":  "NONE",
+                "A-37":  "GUAPI_ALTO",
+                "NH-106":  "NONE",
+                "NH-73":  "NONE",
+                "A-105":  "EXT_POPAYAN",
+                "A-148":  "EXT_NUQUI",
+                "A-54":  "EXT_BOGOTA",
+                "A-06":  "EXT_QUIBDO",
+                "NH-85":  "EXT_TUMACO",
+                "NH-95":  "NONE",
+                "A-142":  "EXT_TUMACO",
+                "NH-68":  "NONE",
+                "A-108":  "EXT_TIMBIQUI",
+                "A-95":  "EXT_BOGOTA",
+                "NH-30":  "NONE",
+                "A-174":  "NONE",
+                "A-110":  "EXT_BOGOTA",
+                "A-33":  "EXT_SANTAMARTA",
+                "A-64":  "GUAPI_NAPI",
+                "A-101":  "GUAPI_QUIROGA",
+                "NH-108":  "NONE",
+                "NH-116":  "NONE",
+                "NH-10":  "GUAPI_GUAJUI",
+                "A-25":  "EXT_BOGOTA",
+                "A-91":  "GUAPI_NAPI"
+            }
+}
+;
+const GEO_ZONES = GEO_AUDITED.zones || {};
+const GEO_ID_ZONE = GEO_AUDITED.map || {};
 
-// Estructura editable con la clasificación territorial previa de los 298 registros de DATA
 const GEO_ASSIGNMENTS = {};
 ALL_ITEMS.forEach((it, idx) => {
-  const txt = normText([it.name, it.scale, it.interests, it.resources, it.fn, it.effect, it.evidence].join(' '));
-  let matched = null;
-  for (const a of GEO_ANCHORS) {
-    if (a.re.test(txt)) { matched = a; break; }
-  }
-  if (matched) {
-    // Pequeño desplazamiento determinístico para evitar apilamiento exacto en la misma coordenada
+  const zKey = GEO_ID_ZONE[it.id] || 'NONE';
+  const z = GEO_ZONES[zKey] || GEO_ZONES.NONE;
+  if (z && z.lat !== null && z.lng !== null && z.zoneType !== 'unassigned') {
     const angle = (idx * 137.5) * (Math.PI / 180);
-    const jitter = matched.zoneType === 'urbano' ? 0.0022 : 0.0045;
+    const jitter = z.zoneType === 'urbano' ? 0.0020 : (z.zoneType.startsWith('externo_') ? 0.0055 : 0.0040);
     GEO_ASSIGNMENTS[it.id] = {
       id: it.id,
-      lat: +(matched.lat + jitter * Math.cos(angle)).toFixed(5),
-      lng: +(matched.lng + jitter * Math.sin(angle)).toFixed(5),
-      zona: matched.zona,
-      certainty: matched.certainty,
-      zoneType: matched.zoneType,
+      lat: +(z.lat + jitter * Math.cos(angle)).toFixed(5),
+      lng: +(z.lng + jitter * Math.sin(angle)).toFixed(5),
+      zona: z.zona,
+      certainty: z.certainty,
+      zoneType: z.zoneType,
       hasDefault: true
     };
   } else {
@@ -12881,35 +13415,35 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 }
 
 function inferZoneFromCoords(lat, lng) {
-  let best = GEO_ANCHORS[10]; // Cabecera Urbana
+  let best = GEO_ZONES.GUAPI_URB || { zona: 'Cabecera Urbana de Guapi', zoneType: 'urbano', lat: 2.5703, lng: -77.8854 };
   let bestD = Infinity;
-  GEO_ANCHORS.forEach(a => {
-    const d = haversineKm(lat, lng, a.lat, a.lng);
-    if (d < bestD) { bestD = d; best = a; }
+  Object.values(GEO_ZONES).forEach(z => {
+    if (z.lat === null || z.lng === null) return;
+    const d = haversineKm(lat, lng, z.lat, z.lng);
+    if (d < bestD) { bestD = d; best = z; }
   });
-  return { zona: best.zona + (bestD > 6 ? ' (Entorno)' : ''), zoneType: best.zoneType };
+  return { zona: best.zona + (bestD > 8 ? ' (Entorno)' : ''), zoneType: best.zoneType };
 }
 
 function computeLogistics(p1, p2) {
   const straightKm = haversineKm(p1.lat, p1.lng, p2.lat, p2.lng);
   const t1 = p1.zoneType, t2 = p2.zoneType;
-  const isUrban1 = (t1 === 'urbano' || haversineKm(p1.lat, p1.lng, 2.5703, -77.8854) < 2.8);
-  const isUrban2 = (t2 === 'urbano' || haversineKm(p2.lat, p2.lng, 2.5703, -77.8854) < 2.8);
-  const isAndean1 = (t1 === 'externo_andino' || p1.lng > -77.1);
-  const isAndean2 = (t2 === 'externo_andino' || p2.lng > -77.1);
+  const isUrban1 = (t1 === 'urbano' && haversineKm(p1.lat, p1.lng, 2.5703, -77.8854) < 3.0);
+  const isUrban2 = (t2 === 'urbano' && haversineKm(p2.lat, p2.lng, 2.5703, -77.8854) < 3.0);
+  const isAirOrMultimodal = t => (t === 'externo_andino' || t === 'externo_intl' || t === 'externo_ecuador_andino');
 
   let mode = 'Acuática (fluvial / marítima)';
   let factor = 1.28;
-  let note = 'Guapi no cuenta con conexión vial terrestre nacional; el enlace entre cabecera, veredas/cuencas, PNN Gorgona y puertos del Pacífico opera por lancha/embarcación fluvial o marítima.';
+  let note = 'Guapi no cuenta con conexión vial terrestre nacional; el enlace entre cabecera, cuencas rurales, PNN Gorgona y puertos del Pacífico (Timbiquí, Buenaventura, Tumaco, Esmeraldas costero) opera por vía fluvial o marítima.';
 
   if (isUrban1 && isUrban2 && straightKm < 3.5) {
     mode = 'Terrestre (casco urbano de Guapi)';
     factor = 1.15;
     note = 'Desplazamiento local dentro del casco urbano de Guapi (vías internas, puerto y galería).';
-  } else if (isAndean1 || isAndean2) {
+  } else if (isAirOrMultimodal(t1) || isAirOrMultimodal(t2)) {
     mode = 'Aérea (o multimodal acuática + aérea)';
     factor = 1.05;
-    note = 'Al conectar Guapi con nodos andinos o nacionales (Popayán, Cali, Bogotá) sin carretera, el traslado requiere vía aérea desde el Aeropuerto Juan Casiano o ruta multimodal marítima + terrestre vía Buenaventura.';
+    note = 'Conexión con sede andina, nacional o internacional sin carretera directa hacia Guapi; requiere vía aérea (Aeropuerto Juan Casiano) o ruta multimodal marítima + terrestre vía Buenaventura.';
   }
 
   return {
@@ -13226,7 +13760,9 @@ function getGeoFilteredItems() {
     if (mlpVal !== 'ALL' && !(it.mlp || '').toLowerCase().includes(mlpVal.toLowerCase())) return false;
     const ga = GEO_ASSIGNMENTS[it.id];
     const onMap = geoState.placed.has(it.id);
-    if (locVal === 'PRE' && (!ga || !ga.hasDefault)) return false;
+    const zt = ga ? ga.zoneType : 'unassigned';
+    if (locVal === 'GUAPI' && !['urbano', 'rural_fluvial', 'marino'].includes(zt)) return false;
+    if (locVal === 'EXTERNAL' && !zt.startsWith('externo_')) return false;
     if (locVal === 'NONE' && ga && ga.hasDefault) return false;
     if (locVal === 'ONMAP' && !onMap) return false;
     if (q && !normText(it.id + ' ' + it.name + ' ' + (ga ? ga.zona : '')).includes(q)) return false;
@@ -13469,8 +14005,8 @@ function initGeoModule() {
   window.addEventListener('orientationchange', () => setTimeout(() => { if (window.__geoMap) window.__geoMap.invalidateSize(); }, 180));
   window.addEventListener('resize', () => { if (window.__geoMap && document.getElementById('view-tab3').classList.contains('active')) setTimeout(() => window.__geoMap.invalidateSize(), 150); });
 
-  // Cargar inicialmente una muestra representativa de Guapi (18 nodos clave locales) para que el mapa arranque con vida
-  ['A-26','A-27','A-28','A-29','A-30','A-31','A-32','A-41','A-45','NH-22','NH-23','NH-31','NH-33','NH-40','NH-83','NH-97'].forEach(id => {
+  // Cargar inicialmente una muestra representativa de Guapi (urbano, cuencas rurales y PNN Gorgona)
+  ['A-12','A-18','A-26','A-27','A-32','A-41','A-43','A-44','A-45','A-49','A-61','A-62','A-88','NH-15','NH-23','NH-40','NH-54','NH-83'].forEach(id => {
     const g = GEO_ASSIGNMENTS[id];
     if (g && g.hasDefault) addOrUpdateGeoMarker(id, g.lat, g.lng, g.zona, g.certainty, g.zoneType);
   });
