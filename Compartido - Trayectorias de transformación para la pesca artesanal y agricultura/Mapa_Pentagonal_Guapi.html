@@ -931,6 +931,7 @@
     z-index: 1;
   }
   #leafletMap.placing-mode { cursor: crosshair !important; }
+  #leafletMap.dark-tiles .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%); }
   .geo-list {
     max-height: 460px;
     overflow-y: auto;
@@ -1195,9 +1196,10 @@
     <section class="card">
       <div class="toolbar" style="padding:0;gap:10px;">
         <select id="geoBaseMapSelect" title="Mapa base cartográfico">
-          <option value="voyager">Mapa base: Urbano / Calles (CartoDB Voyager)</option>
+          <option value="osm">Mapa base: Urbano / Calles (OpenStreetMap)</option>
+          <option value="topo">Mapa base: Topográfico / Ríos (Esri Topo)</option>
           <option value="sat">Mapa base: Satelital (Esri World Imagery)</option>
-          <option value="dark">Mapa base: Mapa Oscuro (CartoDB Dark Matter)</option>
+          <option value="dark">Mapa base: Mapa Oscuro (OSM Nocturno)</option>
         </select>
         <button type="button" class="tab-btn btn-ico" id="geoConnectBtn">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="6" r="3"></circle><path d="M8.5 15.5 15.5 8.5"></path></svg>
@@ -12539,30 +12541,34 @@ function initGeoModule() {
   const map = L.map('leafletMap').setView([2.5703, -77.8854], 11);
   window.__geoMap = map;
 
-  const voyager = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd',
+  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
-    attribution: '&copy; CARTO &copy; OpenStreetMap'
+    attribution: '&copy; OpenStreetMap contributors'
+  });
+  const topo = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 18,
+    attribution: 'Tiles &copy; Esri'
   });
   const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 18,
     attribution: 'Tiles &copy; Esri'
   });
-  const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd',
+  const dark = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
-    attribution: '&copy; CARTO &copy; OpenStreetMap'
+    attribution: '&copy; OpenStreetMap contributors'
   });
 
-  geoState.baseLayers = { voyager, sat, dark };
-  const initialBase = (document.documentElement.getAttribute('data-theme') === 'dark') ? 'dark' : 'voyager';
+  geoState.baseLayers = { osm, topo, sat, dark };
+  const initialBase = (document.documentElement.getAttribute('data-theme') === 'dark') ? 'dark' : 'osm';
   geoState.baseLayers[initialBase].addTo(map);
+  document.getElementById('leafletMap').classList.toggle('dark-tiles', initialBase === 'dark');
   document.getElementById('geoBaseMapSelect').value = initialBase;
 
   document.getElementById('geoBaseMapSelect').addEventListener('change', e => {
     const chosen = e.target.value;
     Object.values(geoState.baseLayers).forEach(l => map.removeLayer(l));
     geoState.baseLayers[chosen].addTo(map);
+    document.getElementById('leafletMap').classList.toggle('dark-tiles', chosen === 'dark');
   });
 
   document.getElementById('geoUrbanBtn').addEventListener('click', () => map.setView([2.5703, -77.8854], 15));
