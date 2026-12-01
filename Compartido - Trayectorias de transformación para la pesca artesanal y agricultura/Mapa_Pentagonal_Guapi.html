@@ -568,6 +568,25 @@
     color: var(--accent);
     border-color: #bfdbfe;
   }
+  .tab-btn.btn-featured {
+    background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+    color: #ffffff;
+    border-color: #3b82f6;
+    font-weight: 700;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28);
+  }
+  .tab-btn.btn-featured:hover {
+    background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 5px 14px rgba(37, 99, 235, 0.36);
+  }
+  .tab-btn.btn-featured.active {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+    color: #ffffff;
+    border-color: #60a5fa;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.28);
+  }
 
   .list-scroll {
     flex: 1;
@@ -1185,7 +1204,7 @@
       <div class="tabs" style="border:none;padding:0;margin:0;align-items:center;">
         <button class="tab-btn active" id="viewPentBtn">Pentágono + NH</button>
         <button class="tab-btn" id="viewSsteBtn">Grafo SSTE (A ↔ NH)</button>
-        <button class="tab-btn btn-ico" id="openExpandedPentBtn" title="Abrir pentágono en versión expandida y detallada (ventana flotable)">
+        <button class="tab-btn btn-ico btn-featured" id="openExpandedPentBtn" title="Abrir pentágono en versión expandida y detallada (ventana flotable)">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
           <span>Versión expandida/detallada</span>
         </button>
@@ -1424,7 +1443,7 @@
     </div>
   </div>
   <div class="exp-svg-wrap" id="expSvgWrap">
-    <svg id="expPentSvg" viewBox="0 0 2400 2240"></svg>
+    <svg id="expPentSvg" viewBox="0 0 2800 2620"></svg>
   </div>
   <div class="exp-win-footer">
     <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
@@ -11058,7 +11077,7 @@ document.getElementById('pentZoomOutBtn').addEventListener('click', () => {
 // ============================================================================
 // VENTANA FLOTABLE: VERSIÓN EXPANDIDA / DETALLADA DEL PENTÁGONO (ESTILO MIRO)
 // ============================================================================
-const EXP_W = 2400, EXP_H = 2240, EXP_CX = 1200, EXP_CY = 1170;
+const EXP_W = 2800, EXP_H = 2620, EXP_CX = 1400, EXP_CY = 1360;
 let expPanZoom = { scale: 1, vx: 0, vy: 0, min: 0.75, max: 6 };
 let expShowConns = true;
 let expDragMoved = false;
@@ -11164,11 +11183,11 @@ function renderExpandedPentagon() {
   if (!svg) return;
 
   const filtered = getFilteredElements();
-  const R_SYS = 152;
-  const R_ACT = 450;
-  const R_MAT = 770;
-  const R_REG = 1090;
-  const R_FRAME = 1158;
+  const R_SYS = 140;
+  const R_ACT = 540;
+  const R_MAT = 900;
+  const R_REG = 1280;
+  const R_FRAME = 1355;
 
   const pSys = expPentPoints(R_SYS);
   const pAct = expPentPoints(R_ACT);
@@ -11187,7 +11206,18 @@ function renderExpandedPentagon() {
 
   const COS36 = Math.cos(36 * Math.PI / 180);
   const TAN36 = Math.tan(36 * Math.PI / 180);
-  const CARD_W = 92, CARD_H = 38, GAP_X = 8, GAP_Y = 8;
+  const CARD_W = 88, CARD_H = 34, GAP_X = 7, GAP_Y = 7;
+
+  const numId = id => {
+    const m = String(id || '').match(/\d+/);
+    return m ? parseInt(m[0], 10) : 9999;
+  };
+  const sortItemsOrdered = (arr) => arr.slice().sort((a, b) => {
+    const rank = it => it.ssteCat === 'NH_ECO' ? 0 : (it.ssteCat === 'MAT' ? 1 : 2);
+    const rDiff = rank(a) - rank(b);
+    if (rDiff !== 0) return rDiff;
+    return numId(a.id) - numId(b.id);
+  });
 
   const RINGS = [
     { key: 'ACT', title: 'ACTORES', rIn: R_SYS, rOut: R_ACT, test: it => !it.isNH },
@@ -11211,11 +11241,11 @@ function renderExpandedPentagon() {
 
   // 3. Núcleo SISTEMA (estilo Miro: tarjeta amarilla/dorada en el centro + etiqueta blanca SISTEMA)
   html += `
-    <rect x="${EXP_CX - 62}" y="${EXP_CY - 62}" width="124" height="84" rx="6" fill="#fef08a" stroke="#eab308" stroke-width="1.8" />
-    <text x="${EXP_CX}" y="${EXP_CY - 34}" text-anchor="middle" fill="#0f172a" font-size="11.5" font-weight="800">Pesca artesanal</text>
-    <text x="${EXP_CX}" y="${EXP_CY - 19}" text-anchor="middle" fill="#0f172a" font-size="11.5" font-weight="800">y agricultura</text>
-    <text x="${EXP_CX}" y="${EXP_CY - 4}" text-anchor="middle" fill="#0f172a" font-size="11.5" font-weight="800">en Guapi (SSTE)</text>
-    <text x="${EXP_CX}" y="${EXP_CY + 44}" text-anchor="middle" fill="#ffffff" font-size="18" font-weight="800" letter-spacing="1.5">SISTEMA</text>
+    <rect x="${EXP_CX - 60}" y="${EXP_CY - 58}" width="120" height="78" rx="6" fill="#fef08a" stroke="#eab308" stroke-width="1.8" />
+    <text x="${EXP_CX}" y="${EXP_CY - 32}" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="800">Pesca artesanal</text>
+    <text x="${EXP_CX}" y="${EXP_CY - 17}" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="800">y agricultura</text>
+    <text x="${EXP_CX}" y="${EXP_CY - 2}" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="800">en Guapi (SSTE)</text>
+    <text x="${EXP_CX}" y="${EXP_CY + 42}" text-anchor="middle" fill="#ffffff" font-size="17" font-weight="800" letter-spacing="1.5">SISTEMA</text>
   `;
 
   // 4. Rótulos de anillos en la parte inferior de la base plana (sector 3: Sociedad y Cultura)
@@ -11223,9 +11253,9 @@ function renderExpandedPentagon() {
   const botMatY = EXP_CY + R_MAT * COS36 - 14;
   const botRegY = EXP_CY + R_REG * COS36 - 14;
   html += `
-    <text x="${EXP_CX}" y="${botActY.toFixed(1)}" text-anchor="middle" fill="#2563eb" font-size="15" font-weight="800" letter-spacing="1.8">ACTORES</text>
-    <text x="${EXP_CX}" y="${botMatY.toFixed(1)}" text-anchor="middle" fill="#059669" font-size="14" font-weight="800" letter-spacing="1.4">MATERIALES, TECNOLOGÍA Y NH ECOLÓGICOS</text>
-    <text x="${EXP_CX}" y="${botRegY.toFixed(1)}" text-anchor="middle" fill="#ea580c" font-size="15" font-weight="800" letter-spacing="1.8">REGLAS</text>
+    <text x="${EXP_CX}" y="${botActY.toFixed(1)}" text-anchor="middle" fill="#2563eb" font-size="16" font-weight="800" letter-spacing="1.8">ACTORES</text>
+    <text x="${EXP_CX}" y="${botMatY.toFixed(1)}" text-anchor="middle" fill="#059669" font-size="15" font-weight="800" letter-spacing="1.4">MATERIALES, TECNOLOGÍA Y NH ECOLÓGICOS</text>
+    <text x="${EXP_CX}" y="${botRegY.toFixed(1)}" text-anchor="middle" fill="#ea580c" font-size="16" font-weight="800" letter-spacing="1.8">REGLAS</text>
   `;
 
   // 5. Etiquetas de las 5 dimensiones en el marco exterior + badges circulares con iconos SVG
@@ -11242,17 +11272,17 @@ function renderExpandedPentagon() {
     const emx = (fa.x + fb.x) / 2, emy = (fa.y + fb.y) / 2;
     const vx = emx - EXP_CX, vy = emy - EXP_CY;
     const vLen = Math.hypot(vx, vy) || 1;
-    const bx = emx + (vx / vLen) * 34;
-    const by = emy + (vy / vLen) * 34;
+    const bx = emx + (vx / vLen) * 36;
+    const by = emy + (vy / vLen) * 36;
     const dObj = DIMS[sec.dimIdx];
 
     html += `
       <g transform="translate(${mx.toFixed(1)}, ${my.toFixed(1)}) rotate(${deg.toFixed(1)})">
-        <text x="0" y="5" text-anchor="middle" fill="#ffffff" font-size="17" font-weight="800" letter-spacing="1.2">${escapeHtml(sec.label)}</text>
+        <text x="0" y="6" text-anchor="middle" fill="#ffffff" font-size="19" font-weight="800" letter-spacing="1.2">${escapeHtml(sec.label)}</text>
       </g>
       <g transform="translate(${bx.toFixed(1)}, ${by.toFixed(1)})">
-        <circle cx="0" cy="0" r="24" fill="#ffffff" stroke="${dObj.color}" stroke-width="2.6" />
-        <g fill="none" stroke="#142157" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="scale(1.35)">
+        <circle cx="0" cy="0" r="25" fill="#ffffff" stroke="${dObj.color}" stroke-width="2.6" />
+        <g fill="none" stroke="#142157" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="scale(1.4)">
           ${sec.icon}
         </g>
       </g>
@@ -11270,38 +11300,53 @@ function renderExpandedPentagon() {
     const outX = mx - EXP_CX, outY = my - EXP_CY;
     const outLen = Math.hypot(outX, outY) || 1;
     const ux = outX / outLen, uy = outY / outLen;
-    // Vector tangente perpendicular a uOut
     const tx = -uy, ty = ux;
     const isBottom = (sIdx === 3);
 
     const inDim = filtered.filter(it => it.dims.includes(dObj.key));
 
     RINGS.forEach(ring => {
-      const items = inDim.filter(ring.test);
+      const items = sortItemsOrdered(inDim.filter(ring.test));
       if (!items.length) return;
 
-      const aMin = ring.rIn * COS36 + CARD_H / 2 + 18;
-      const aMax = ring.rOut * COS36 - CARD_H / 2 - (isBottom ? 36 : 18);
-      const slots = [];
+      const aMin = ring.rIn * COS36 + CARD_H / 2 + 16;
+      const aMax = ring.rOut * COS36 - CARD_H / 2 - (isBottom ? 36 : 16);
+      const rowDefs = [];
 
       for (let a = aMin; a <= aMax; a += (CARD_H + GAP_Y)) {
-        const safeHalf = a * TAN36 - (CARD_H / 2) * TAN36 - 22;
+        const safeHalf = a * TAN36 - (CARD_H / 2) * TAN36 - 20;
         const cols = Math.max(0, Math.floor((2 * safeHalf + GAP_X) / (CARD_W + GAP_X)));
-        if (cols <= 0) continue;
-        const rowWidth = cols * CARD_W + (cols - 1) * GAP_X;
+        if (cols > 0) rowDefs.push({ a, cols });
+      }
+      if (!rowDefs.length) return;
+
+      // Centrar verticalmente las filas necesarias dentro del anillo para mejor orden visual
+      const totalCap = rowDefs.reduce((s, r) => s + r.cols, 0);
+      const overflow = items.length > totalCap;
+      const drawCount = overflow ? (totalCap - 1) : items.length;
+      const neededCount = overflow ? totalCap : drawCount;
+
+      let usedRows = 0, acc = 0;
+      for (let r = 0; r < rowDefs.length; r++) {
+        acc += rowDefs[r].cols;
+        usedRows++;
+        if (acc >= neededCount) break;
+      }
+      const rowOffset = Math.floor((rowDefs.length - usedRows) / 2);
+      const activeRows = rowDefs.slice(rowOffset, rowOffset + usedRows);
+
+      const slots = [];
+      activeRows.forEach(rd => {
+        const rowWidth = rd.cols * CARD_W + (rd.cols - 1) * GAP_X;
         const startT = -rowWidth / 2 + CARD_W / 2;
-        for (let c = 0; c < cols; c++) {
+        for (let c = 0; c < rd.cols; c++) {
           const t = startT + c * (CARD_W + GAP_X);
           slots.push({
-            cx: EXP_CX + ux * a + tx * t,
-            cy: EXP_CY + uy * a + ty * t
+            cx: EXP_CX + ux * rd.a + tx * t,
+            cy: EXP_CY + uy * rd.a + ty * t
           });
         }
-      }
-
-      if (!slots.length) return;
-      const overflow = items.length > slots.length;
-      const drawCount = overflow ? (slots.length - 1) : items.length;
+      });
 
       for (let i = 0; i < drawCount; i++) {
         const it = items[i];
@@ -11325,15 +11370,15 @@ function renderExpandedPentagon() {
           tagClr = '#c2410c';
         }
 
-        const lines = wrapShortLines(it.name, 17, 2);
+        const lines = wrapShortLines(it.name, 16, 2);
         const x0 = pos.cx - CARD_W / 2;
         const y0 = pos.cy - CARD_H / 2;
         cardsHtml += `
-          <g class="exp-card" data-exp-id="${escapeHtml(it.id)}">
+          <g class="exp-card" data-exp-id="${escapeHtml(it.id)}" data-cx="${pos.cx.toFixed(1)}" data-cy="${pos.cy.toFixed(1)}">
             <rect class="card-bg ${cardCls}" x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${CARD_W}" height="${CARD_H}" rx="4" stroke-width="1.3" />
-            <text x="${pos.cx.toFixed(1)}" y="${(y0 + 10.5).toFixed(1)}" text-anchor="middle" fill="${tagClr}" font-size="6.4" font-weight="800">${escapeHtml(tagTxt)}</text>
-            <text class="exp-card-txt" x="${pos.cx.toFixed(1)}" y="${(y0 + 21.5).toFixed(1)}" text-anchor="middle" font-size="6.9" font-weight="600">${escapeHtml(lines[0] || '')}</text>
-            ${lines[1] ? `<text class="exp-card-txt" x="${pos.cx.toFixed(1)}" y="${(y0 + 30.5).toFixed(1)}" text-anchor="middle" font-size="6.9" font-weight="600">${escapeHtml(lines[1])}</text>` : ''}
+            <text x="${pos.cx.toFixed(1)}" y="${(y0 + 10).toFixed(1)}" text-anchor="middle" fill="${tagClr}" font-size="6.1" font-weight="800">${escapeHtml(tagTxt)}</text>
+            <text class="exp-card-txt" x="${pos.cx.toFixed(1)}" y="${(y0 + 19.5).toFixed(1)}" text-anchor="middle" font-size="6.6" font-weight="600">${escapeHtml(lines[0] || '')}</text>
+            ${lines[1] ? `<text class="exp-card-txt" x="${pos.cx.toFixed(1)}" y="${(y0 + 28).toFixed(1)}" text-anchor="middle" font-size="6.6" font-weight="600">${escapeHtml(lines[1])}</text>` : ''}
             <title>${escapeHtml(it.id)}: ${escapeHtml(it.name)} — ${escapeHtml(it.nhLabel || it.ingredient)} (Clic para ver ficha completa)</title>
           </g>
         `;
@@ -11347,8 +11392,8 @@ function renderExpandedPentagon() {
         cardsHtml += `
           <g class="exp-card" data-exp-dim="${escapeHtml(dObj.key)}">
             <rect class="card-bg exp-card-more" x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${CARD_W}" height="${CARD_H}" rx="4" stroke-width="1.3" stroke-dasharray="3 2" />
-            <text class="exp-card-txt" x="${pos.cx.toFixed(1)}" y="${(y0 + 16).toFixed(1)}" text-anchor="middle" font-size="7.8" font-weight="800">+${rem} más</text>
-            <text class="exp-card-txt" x="${pos.cx.toFixed(1)}" y="${(y0 + 28).toFixed(1)}" text-anchor="middle" font-size="6.4" font-weight="600">Filtrar en lista</text>
+            <text class="exp-card-txt" x="${pos.cx.toFixed(1)}" y="${(y0 + 15).toFixed(1)}" text-anchor="middle" font-size="7.4" font-weight="800">+${rem} más</text>
+            <text class="exp-card-txt" x="${pos.cx.toFixed(1)}" y="${(y0 + 26).toFixed(1)}" text-anchor="middle" font-size="6.1" font-weight="600">Filtrar en lista</text>
             <title>Hay ${rem} elementos adicionales en ${escapeHtml(dObj.key)}. Haz clic para filtrar la lista lateral.</title>
           </g>
         `;
@@ -11356,7 +11401,7 @@ function renderExpandedPentagon() {
     });
   });
 
-  // 7. Capa de conexiones reales entre nodos visibles (estilo líneas ortogonales/curvas de Miro)
+  // 7. Capa de conexiones reales entre nodos visibles
   let connsHtml = '<g id="expConnLayer" pointer-events="none">';
   let connCount = 0;
   if (expShowConns) {
@@ -11377,22 +11422,26 @@ function renderExpandedPentagon() {
         const my = (n1.y + n2.y) / 2;
         const cx = mx + (EXP_CX - mx) * 0.14;
         const cy = my + (EXP_CY - my) * 0.14;
-        connsHtml += `<path class="exp-conn-line" data-a="${escapeHtml(id1)}" data-b="${escapeHtml(id2)}" d="M ${n1.x.toFixed(1)} ${n1.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${n2.x.toFixed(1)} ${n2.y.toFixed(1)}" fill="none" stroke="#334155" stroke-width="1.4" opacity="0.22" />`;
+        connsHtml += `<path class="exp-conn-line" data-a="${escapeHtml(id1)}" data-b="${escapeHtml(id2)}" d="M ${n1.x.toFixed(1)} ${n1.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${n2.x.toFixed(1)} ${n2.y.toFixed(1)}" fill="none" stroke="#334155" stroke-width="1.3" opacity="0.12" />`;
       }));
     });
   }
   connsHtml += '</g>';
 
-  svg.innerHTML = html + connsHtml + cardsHtml;
+  svg.innerHTML = html + connsHtml + cardsHtml + '<g id="expHoverOverlay" pointer-events="none"></g>';
 
   const statsEl = document.getElementById('expWinStats');
   if (statsEl) {
-    statsEl.textContent = `${placedNodes.size} tarjetas ubicadas sin superposición · ${connCount} conexiones trazadas · Arrastra la barra superior para mover · Rueda/pellizco para zoom.`;
+    statsEl.textContent = `${placedNodes.size} tarjetas ordenadas sin superposición · ${connCount} conexiones · Pasa el cursor sobre un cuadrito para ampliarlo y leerlo, o haz clic para ver su ficha.`;
   }
 
-  // Click y hover en tarjetas
+  const hoverOverlay = document.getElementById('expHoverOverlay');
+
+  // Click y hover (superposición automática ampliada sobre el cuadrito)
   svg.querySelectorAll('.exp-card[data-exp-id]').forEach(g => {
     const id = g.getAttribute('data-exp-id');
+    const cx = parseFloat(g.getAttribute('data-cx') || '0');
+    const cy = parseFloat(g.getAttribute('data-cy') || '0');
     g.addEventListener('click', ev => {
       ev.stopPropagation();
       if (expDragMoved) return;
@@ -11402,15 +11451,44 @@ function renderExpandedPentagon() {
     g.addEventListener('mouseenter', () => {
       svg.querySelectorAll('.exp-conn-line').forEach(ln => {
         const hit = ln.getAttribute('data-a') === id || ln.getAttribute('data-b') === id;
-        ln.setAttribute('opacity', hit ? '0.92' : '0.06');
-        ln.setAttribute('stroke-width', hit ? '2.6' : '1.2');
+        ln.setAttribute('opacity', hit ? '0.92' : '0.04');
+        ln.setAttribute('stroke-width', hit ? '2.8' : '1.1');
         ln.setAttribute('stroke', hit ? '#2563eb' : '#334155');
       });
+      const it = ALL_ITEMS.find(x => x.id === id);
+      if (it && hoverOverlay) {
+        const uiScale = Math.max(1.0, Math.min(2.2, 1.55 / expPanZoom.scale));
+        const boxW = 210 * uiScale;
+        const fullLines = wrapShortLines(it.name, 30, 4);
+        const lineH = 13.5 * uiScale;
+        const boxH = (34 + fullLines.length * 13.5 + 16) * uiScale;
+        const vw = EXP_W / expPanZoom.scale;
+        const vh = EXP_H / expPanZoom.scale;
+        const ox = Math.max(expPanZoom.vx + 12, Math.min(expPanZoom.vx + vw - boxW - 12, cx - boxW / 2));
+        const oy = Math.max(expPanZoom.vy + 12, Math.min(expPanZoom.vy + vh - boxH - 12, cy - boxH / 2));
+        let cardCls = 'exp-card-act', tagClr = '#1d4ed8';
+        if (it.ssteCat === 'NH_ECO') { cardCls = 'exp-card-eco'; tagClr = '#0f766e'; }
+        else if (it.ssteCat === 'MAT') { cardCls = 'exp-card-mat'; tagClr = '#047857'; }
+        else if (it.ssteCat === 'REG') { cardCls = 'exp-card-reg'; tagClr = '#c2410c'; }
+        const headerTxt = `${it.id} · ${it.nhLabel || it.ingredient}${it.mlp ? ' · ' + it.mlp : ''}`;
+        const linesSvg = fullLines.map((ln, idx) =>
+          `<text class="exp-card-txt" x="${(ox + boxW / 2).toFixed(1)}" y="${(oy + 34 * uiScale + idx * lineH).toFixed(1)}" text-anchor="middle" font-size="${(10.5 * uiScale).toFixed(1)}" font-weight="700">${escapeHtml(ln)}</text>`
+        ).join('');
+        hoverOverlay.innerHTML = `
+          <g style="filter: drop-shadow(0 10px 22px rgba(15,23,42,0.42));">
+            <rect class="${cardCls}" x="${ox.toFixed(1)}" y="${oy.toFixed(1)}" width="${boxW.toFixed(1)}" height="${boxH.toFixed(1)}" rx="${(8 * uiScale).toFixed(1)}" stroke-width="${(2.4 * uiScale).toFixed(1)}" />
+            <text x="${(ox + boxW / 2).toFixed(1)}" y="${(oy + 17 * uiScale).toFixed(1)}" text-anchor="middle" fill="${tagClr}" font-size="${(9 * uiScale).toFixed(1)}" font-weight="800">${escapeHtml(headerTxt)}</text>
+            ${linesSvg}
+            <text x="${(ox + boxW / 2).toFixed(1)}" y="${(oy + boxH - 9 * uiScale).toFixed(1)}" text-anchor="middle" fill="${tagClr}" font-size="${(8 * uiScale).toFixed(1)}" font-weight="600" opacity="0.85">Clic para abrir ficha y fuentes</text>
+          </g>
+        `;
+      }
     });
     g.addEventListener('mouseleave', () => {
+      if (hoverOverlay) hoverOverlay.innerHTML = '';
       svg.querySelectorAll('.exp-conn-line').forEach(ln => {
-        ln.setAttribute('opacity', '0.22');
-        ln.setAttribute('stroke-width', '1.4');
+        ln.setAttribute('opacity', '0.12');
+        ln.setAttribute('stroke-width', '1.3');
         ln.setAttribute('stroke', '#334155');
       });
     });
