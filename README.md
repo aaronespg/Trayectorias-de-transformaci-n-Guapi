@@ -15,7 +15,7 @@ Plataforma analítica interactiva del proyecto **Hermes 68094** (*Trayectorias d
 
 1. **Mapa Pentagonal (SSTE)**
    - Implementa el *Pentagonal Map for System Analysis* (*TIP Resource Lab*) sobre las cinco dimensiones sociotécnicas (*Ciencia, Tecnología e Infraestructura*; *Políticas y Gobernanza*; *Inversiones y Finanzas*; *Mercados y Usuarios*; *Sociedad y Cultura*) y la tipología institucional de reglas de **Geels (2004)** (*regulativas, normativas y cognitivas*).
-   - Incluye navegación por **arrastre y zoom al cursor/táctil**, vista **Grafo SSTE (`A ↔ NH`)**, análisis detallado en 3 bloques al seleccionar líneas interdimensionales, hipervínculos internos y fichas modales con enlace directo a las fuentes `.pdf` y `.html`.
+   - Incluye navegación por **arrastre y zoom al cursor/táctil**, vista **Grafo SSTE (`A ↔ NH`)**, ventana flotable **"Versión expandida/detallada"** (anillos concéntricos *Sistema*, *Actores*, *Materiales/NH Ecológicos* y *Reglas* en 5 sectores radiales sin superposición de texto, con zoom y arrastre de ventana y contenido), análisis detallado en 3 bloques al seleccionar líneas interdimensionales, hipervínculos internos y fichas modales con enlace directo a las fuentes `.pdf` y `.html`.
 
 2. **Comparativo Inteligente — Mapa de Gotas**
    - Herramienta comparativa de elaboración propia para contrastar **2 o 3 elementos o dimensiones** separados por punto y coma (`;`).
