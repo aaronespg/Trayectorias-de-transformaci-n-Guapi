@@ -25,6 +25,8 @@
     --accent-soft: #eff6ff;
     --actor: #0284c7;
     --actor-bg: #e0f2fe;
+    --eco: #0d9488;
+    --eco-bg: #ccfbf1;
     --material: #059669;
     --material-bg: #d1fae5;
     --regla: #d97706;
@@ -63,6 +65,8 @@
     --accent-soft: rgba(59, 130, 246, 0.16);
     --actor: #38bdf8;
     --actor-bg: rgba(56, 189, 248, 0.16);
+    --eco: #2dd4bf;
+    --eco-bg: rgba(45, 212, 191, 0.16);
     --material: #34d399;
     --material-bg: rgba(52, 211, 153, 0.16);
     --regla: #fbbf24;
@@ -590,6 +594,7 @@
     border-color: var(--border-strong);
   }
   .sticky.Actor { border-left-color: var(--actor); }
+  .sticky.Eco { border-left-color: var(--eco); }
   .sticky.Material { border-left-color: var(--material); }
   .sticky.Regla { border-left-color: var(--regla); }
 
@@ -609,6 +614,7 @@
     font-weight: 700;
   }
   .pill.Actor { background: var(--actor-bg); color: var(--actor); }
+  .pill.Eco { background: var(--eco-bg); color: var(--eco); }
   .pill.Material { background: var(--material-bg); color: var(--material); }
   .pill.Regla { background: var(--regla-bg); color: var(--regla); }
   .pill.mlp { background: var(--mlp-bg); color: var(--mlp-ink); }
@@ -1015,11 +1021,12 @@
     </div>
     <select id="ingFilter">
       <option value="ALL">Categoría: Todos (298)</option>
-      <option value="ALL_ACTORS">Actores (Todos: Humanos + No Humanos)</option>
-      <option value="HUMAN">Actores Humanos (178)</option>
-      <option value="ALL_NH">Actores No Humanos (120)</option>
-      <option value="MAT">Materiales y Recursos (69)</option>
-      <option value="REG">Reglas y Normas — Todas (51 · Geels 2004)</option>
+      <option value="ALL_ACTORS">Actores TAR/SSTE (Humanos + No Humanos)</option>
+      <option value="HUMAN">Actores Humanos (178 · Geels/TIP)</option>
+      <option value="ALL_NH">Actores No Humanos — Todos (120)</option>
+      <option value="NH_ECO">NH Ecológicos · SSTE (Andersson 2024)</option>
+      <option value="MAT">Materiales y Tecnología (Geels/TIP)</option>
+      <option value="REG">Reglas — Todas (51 · Geels 2004)</option>
       <option value="REG_REGULATIVA">Reglas · Regulativas (Geels 2004)</option>
       <option value="REG_NORMATIVA">Reglas · Normativas (Geels 2004)</option>
       <option value="REG_COGNITIVA">Reglas · Cognitivas (Geels 2004)</option>
@@ -1237,8 +1244,9 @@
           <select id="geoCatFilter" style="padding:7px 8px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--ink);font-size:0.8rem;">
             <option value="ALL">Categoría: Todas</option>
             <option value="HUMAN">Actores Humanos</option>
-            <option value="ALL_NH">Actores No Humanos</option>
-            <option value="MAT">Materiales y Recursos</option>
+            <option value="ALL_NH">Actores No Humanos (Todos)</option>
+            <option value="NH_ECO">NH Ecológicos (SSTE)</option>
+            <option value="MAT">Materiales y Tecnología</option>
             <option value="REG">Reglas y Normas</option>
           </select>
           <select id="geoMlpFilter" style="padding:7px 8px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--ink);font-size:0.8rem;">
@@ -9720,19 +9728,31 @@ function classifyGeelsRule(n) {
   };
 }
 
+function classifyNonHumanSSTE(n) {
+  if (n.ingredient === 'Regla') {
+    const gr = classifyGeelsRule(n);
+    return { ssteCat: 'REG', geels: gr, nhLabel: `NH · ${gr.geelsLabel}`, kind: 'Regla' };
+  }
+  const s = normText((n.subtype || '') + ' ' + (n.name || ''));
+  if (/(natural|ecosist|especie|manglar|marea|rio\b|agua|piangua|naidi|cacao|coco|bosque|guandal|fauna|pesquer|biolog|clima|suelo|estuari|marino|\bmar\b|plaga|erosi|sediment|deforest|biodivers)/.test(s)) {
+    return { ssteCat: 'NH_ECO', geels: null, nhLabel: 'NH Ecológico · SSTE (Andersson 2024)', kind: 'Eco' };
+  }
+  return { ssteCat: 'MAT', geels: null, nhLabel: 'Material / Tecnología (Geels/TIP)', kind: 'Material' };
+}
+
 const ALL_ITEMS = [
-  ...DATA.actors.map(a => ({ ...a, isNH: false, nhLabel: 'Actor Humano', kind: 'Actor' })),
+  ...DATA.actors.map(a => ({ ...a, isNH: false, ssteCat: 'HUMAN', nhLabel: 'Actor Humano (Geels/TIP)', kind: 'Actor' })),
   ...DATA.nonHumans.map(n => {
-    const isReg = n.ingredient === 'Regla';
-    const gr = isReg ? classifyGeelsRule(n) : null;
+    const cl = classifyNonHumanSSTE(n);
     return {
       ...n,
       isNH: true,
-      geelsType: gr ? gr.geelsType : null,
-      geelsLabel: gr ? gr.geelsLabel : null,
-      geelsDesc: gr ? gr.geelsDesc : null,
-      nhLabel: isReg ? `Actor No Humano · ${gr.geelsLabel}` : 'Actor No Humano · Material/Recurso',
-      kind: isReg ? 'Regla' : 'Material'
+      ssteCat: cl.ssteCat,
+      geelsType: cl.geels ? cl.geels.geelsType : null,
+      geelsLabel: cl.geels ? cl.geels.geelsLabel : null,
+      geelsDesc: cl.geels ? cl.geels.geelsDesc : null,
+      nhLabel: cl.nhLabel,
+      kind: cl.kind
     };
   })
 ];
@@ -9793,12 +9813,14 @@ function getRelationsForLine(line) {
 
 function renderBadges() {
   const nActors = DATA.actors.length;
-  const nMat = DATA.nonHumans.filter(n => n.ingredient !== 'Regla').length;
-  const nReg = DATA.nonHumans.filter(n => n.ingredient === 'Regla').length;
+  const nEco = ALL_ITEMS.filter(x => x.ssteCat === 'NH_ECO').length;
+  const nMat = ALL_ITEMS.filter(x => x.ssteCat === 'MAT').length;
+  const nReg = ALL_ITEMS.filter(x => x.ssteCat === 'REG').length;
   document.getElementById('globalBadges').innerHTML = `
     <div class="kpi"><div class="num" style="color:#38bdf8">${nActors}</div><div class="lbl">Actores Humanos</div></div>
-    <div class="kpi"><div class="num" style="color:#34d399">${nMat}</div><div class="lbl">NH · Materiales/Recursos</div></div>
-    <div class="kpi"><div class="num" style="color:#fbbf24">${nReg}</div><div class="lbl">NH · Reglas</div></div>
+    <div class="kpi"><div class="num" style="color:#2dd4bf">${nEco}</div><div class="lbl">NH Ecológicos (SSTE)</div></div>
+    <div class="kpi"><div class="num" style="color:#34d399">${nMat}</div><div class="lbl">Materiales y Tecnología</div></div>
+    <div class="kpi"><div class="num" style="color:#fbbf24">${nReg}</div><div class="lbl">Reglas (Geels 2004)</div></div>
     <div class="kpi"><div class="num" style="color:#f87171">${DATA.relations.length}</div><div class="lbl">Relaciones</div></div>
   `;
 }
@@ -9810,8 +9832,9 @@ function getFilteredElements() {
     if (state.paeMode && !item.dims.includes('DIM 3: Inversiones y Finanzas') && !item.dims.includes('DIM 4: Mercados y Usuarios')) return false;
     if (state.ing === 'HUMAN' && item.isNH) return false;
     if (state.ing === 'ALL_NH' && !item.isNH) return false;
-    if (state.ing === 'MAT' && item.ingredient !== 'Material/Recurso') return false;
-    if (state.ing === 'REG' && item.ingredient !== 'Regla') return false;
+    if (state.ing === 'NH_ECO' && item.ssteCat !== 'NH_ECO') return false;
+    if (state.ing === 'MAT' && item.ssteCat !== 'MAT') return false;
+    if (state.ing === 'REG' && item.ssteCat !== 'REG') return false;
     if ((state.ing === 'REG_REGULATIVA' || state.ing === 'REG_NORMATIVA' || state.ing === 'REG_COGNITIVA') && item.geelsType !== state.ing) return false;
     if (state.mlp !== 'ALL' && !(item.mlp || '').toLowerCase().includes(state.mlp.toLowerCase())) return false;
     if (q) {
@@ -12393,8 +12416,9 @@ function getGeoFilteredItems() {
     if (dimVal !== 'ALL' && !it.dims.includes(dimVal)) return false;
     if (catVal === 'HUMAN' && it.isNH) return false;
     if (catVal === 'ALL_NH' && !it.isNH) return false;
-    if (catVal === 'MAT' && it.ingredient !== 'Material/Recurso') return false;
-    if (catVal === 'REG' && it.ingredient !== 'Regla') return false;
+    if (catVal === 'NH_ECO' && it.ssteCat !== 'NH_ECO') return false;
+    if (catVal === 'MAT' && it.ssteCat !== 'MAT') return false;
+    if (catVal === 'REG' && it.ssteCat !== 'REG') return false;
     if (mlpVal !== 'ALL' && !(it.mlp || '').toLowerCase().includes(mlpVal.toLowerCase())) return false;
     const ga = GEO_ASSIGNMENTS[it.id];
     const onMap = geoState.placed.has(it.id);

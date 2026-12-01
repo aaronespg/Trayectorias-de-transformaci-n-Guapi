@@ -4,7 +4,7 @@ Plataforma analítica interactiva del proyecto **Hermes 68094** (*Trayectorias d
 
 ## Estructura del Repositorio Público
 
-- **`index.html`**: Aplicación web interactiva autocontenida (compatible con escritorio, dispositivos móviles, modo claro/oscuro y GitHub Pages) con `178` actores humanos y colectivos (`A-01`–`A-178`), `120` actores no humanos (`NH-01`–`NH-120`) y `108` relaciones documentadas.
+- **`index.html`**: Aplicación web interactiva autocontenida (compatible con escritorio, dispositivos móviles, modo claro/oscuro y GitHub Pages) con **`178` actores humanos y colectivos (`A-01`–`A-178`)**, **`120` actores no humanos (`NH-01`–`NH-120`)** —diferenciados teóricamente entre **NH Ecológicos SSTE** (*Andersson et al., 2024*), **Materiales y Tecnología** (*Geels/TIP*) y **Reglas** (*Geels, 2004*: regulativas, normativas y cognitivas)— y **`108` relaciones documentadas**.
 - **`Compartido - Trayectorias de transformación para la pesca artesanal y agricultura/`**: Repositorio público de fuentes secundarias, fichas de estudio, literatura teórica, matrices consolidadas e informes vinculados directamente desde `index.html`.
   - `INFORMACIÓN SECUNDARIA TRAYECTORIAS DE TRANSFORMACION/`: Corpus documental (`121` fuentes locales en `.pdf` y `.html`).
   - `Presentaciones y fichas de sesiones de estudio/`: Fichas bibliográficas y empíricas del equipo.
