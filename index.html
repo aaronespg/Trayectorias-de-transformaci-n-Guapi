@@ -9240,7 +9240,8 @@ function renderSourceLinksFromData(filesArr, srcText, evText) {
           }
         }
       });
-    } else if (SHARED_FILES_INDEX.byUrlNum && SHARED_FILES_INDEX.byUrlNum[n]) {
+    }
+    if (SHARED_FILES_INDEX.byUrlNum && SHARED_FILES_INDEX.byUrlNum[n]) {
       const uObj = SHARED_FILES_INDEX.byUrlNum[n];
       if (uObj && uObj.url && !seenUrls.has(uObj.url)) {
         seenUrls.add(uObj.url);
@@ -9274,6 +9275,25 @@ function renderSourceFilesHtml(it) {
 function renderRelationFilesHtml(r) {
   if (!r) return '';
   return renderSourceLinksFromData([], '', r.evidence || '');
+}
+
+function buildEvidenceHtml(it) {
+  if (it && it.evidence && String(it.evidence).trim()) {
+    return linkifyRefsText(it.evidence);
+  }
+  const codes = extractSourceCodes(it ? it.source : '', '');
+  const parts = [];
+  codes.forEach(n => {
+    const uObj = SHARED_FILES_INDEX.byUrlNum && SHARED_FILES_INDEX.byUrlNum[n];
+    const fObj = SHARED_FILES_INDEX.byNum && SHARED_FILES_INDEX.byNum[n];
+    if (uObj && uObj.url) {
+      parts.push(`<a class="source-file-link" style="display:inline-flex;padding:1px 7px;margin:0 2px;font-size:0.78rem;" href="${escapeHtml(uObj.url)}" target="_blank" rel="noopener noreferrer">[${n}] ${escapeHtml(uObj.title || classifyExternalUrlLabel(uObj.url))}</a>`);
+    } else if (fObj && fObj.rel) {
+      parts.push(`<a class="source-file-link" style="display:inline-flex;padding:1px 7px;margin:0 2px;font-size:0.78rem;" href="${encodeRelPath(fObj.rel)}" target="_blank" rel="noopener noreferrer">[${n}] ${escapeHtml(fObj.name)}</a>`);
+    }
+  });
+  if (parts.length) return parts.join(' ');
+  return escapeHtml(it && it.source ? `Referencia registrada: Fuente ${it.source}` : 'Sin referencia documental adicional');
 }
 
 const DIMS = [
@@ -10040,7 +10060,7 @@ function showPentagonItemBottom(it) {
     <div class="split-two">
       <div class="split-col">
         <h5>Referencias y Fuentes</h5>
-        <p style="font-size:0.84rem;margin:0;"><strong>Fuente:</strong> ${linkifyRefsText(it.source || 'N/D')}<br/><strong>Evidencia:</strong> ${linkifyRefsText(it.evidence || 'Ver base Excel')}</p>
+        <p style="font-size:0.84rem;margin:0;"><strong>Fuente:</strong> ${linkifyRefsText(it.source || 'N/D')}<br/><strong>Evidencia:</strong> ${buildEvidenceHtml(it)}</p>
         ${renderSourceFilesHtml(it)}
       </div>
       <div class="split-col">
@@ -10233,7 +10253,7 @@ function openItemModal(it) {
     <div class="m-section m-ref">
       <h4 class="btn-ico"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg><span>Fuentes y Referencia Exacta</span></h4>
       <p><strong>Fuente registrada:</strong> ${linkifyRefsText(it.source || 'No especificada')}<br/>
-      <strong>Evidencia / Ubicación en documento:</strong> ${linkifyRefsText(it.evidence || 'Ver código de fuente en Análisis de actores.xlsx / Propuesta Salomé_AUDITADO.xlsx')}</p>
+      <strong>Evidencia / Ubicación en documento:</strong> ${buildEvidenceHtml(it)}</p>
       ${filesHtml}
     </div>
 
@@ -11969,9 +11989,9 @@ function openManualCompareModal(dl) {
 
     <div class="m-section m-ref">
       <h4 class="btn-ico"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg><span>Referencias e Hipervínculos</span></h4>
-      <p><strong>${escapeHtml(it1.id)} (${linkifyRefsText(it1.source || 'N/D')}):</strong> ${linkifyRefsText(it1.evidence || 'Ver base Excel')}<br/>
+      <p><strong>${escapeHtml(it1.id)} (${linkifyRefsText(it1.source || 'N/D')}):</strong> ${buildEvidenceHtml(it1)}<br/>
       ${renderSourceFilesHtml(it1)}
-      <strong>${escapeHtml(it2.id)} (${linkifyRefsText(it2.source || 'N/D')}):</strong> ${linkifyRefsText(it2.evidence || 'Ver base Excel')}<br/>
+      <strong>${escapeHtml(it2.id)} (${linkifyRefsText(it2.source || 'N/D')}):</strong> ${buildEvidenceHtml(it2)}<br/>
       ${renderSourceFilesHtml(it2)}</p>
       ${relatedChips.length ? `<div style="margin-top:8px;"><strong>Actores / reglas relacionados:</strong><br/>${relatedChips.slice(0, 6).map(rc => `<button type="button" class="chip-link" data-open-id="${escapeHtml(rc.id)}"><strong>${escapeHtml(rc.id)}</strong> ${escapeHtml(rc.name.length > 30 ? rc.name.slice(0, 29) + '…' : rc.name)}</button>`).join('')}</div>` : ''}
     </div>
@@ -13139,9 +13159,9 @@ function openGeoConnectionModal(c) {
 
     <div class="m-section m-ref">
       <h4>Referencias e Hipervínculos</h4>
-      <p><strong>${escapeHtml(it1.id)} (${linkifyRefsText(it1.source || 'N/D')}):</strong> ${linkifyRefsText(it1.evidence || 'Ver base Excel')}<br/>
+      <p><strong>${escapeHtml(it1.id)} (${linkifyRefsText(it1.source || 'N/D')}):</strong> ${buildEvidenceHtml(it1)}<br/>
       ${renderSourceFilesHtml(it1)}
-      <strong>${escapeHtml(it2.id)} (${linkifyRefsText(it2.source || 'N/D')}):</strong> ${linkifyRefsText(it2.evidence || 'Ver base Excel')}<br/>
+      <strong>${escapeHtml(it2.id)} (${linkifyRefsText(it2.source || 'N/D')}):</strong> ${buildEvidenceHtml(it2)}<br/>
       ${renderSourceFilesHtml(it2)}</p>
     </div>
   `;
