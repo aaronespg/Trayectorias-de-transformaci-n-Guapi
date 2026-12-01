@@ -13128,35 +13128,22 @@ function handleGeoConnectClick(id) {
 }
 
 function buildCurvedLatLngs(p1, p2) {
-  const lat1 = Number(p1.lat), lng1 = Number(p1.lng);
-  const lat2 = Number(p2.lat), lng2 = Number(p2.lng);
+  const ll1 = (p1 && p1.marker && typeof p1.marker.getLatLng === 'function') ? p1.marker.getLatLng() : p1;
+  const ll2 = (p2 && p2.marker && typeof p2.marker.getLatLng === 'function') ? p2.marker.getLatLng() : p2;
+  const lat1 = Number(ll1 && ll1.lat), lng1 = Number(ll1 && ll1.lng);
+  const lat2 = Number(ll2 && ll2.lat), lng2 = Number(ll2 && ll2.lng);
   if (!Number.isFinite(lat1) || !Number.isFinite(lng1) || !Number.isFinite(lat2) || !Number.isFinite(lng2)) {
     return null;
   }
-  const pts = [];
-  const dLat = lat2 - lat1;
-  const dLng = lng2 - lng1;
-  const len = Math.hypot(dLat, dLng);
-  const ux = len > 1e-7 ? (-dLng / len) : 0;
-  const uy = len > 1e-7 ? (dLat / len) : 1;
-  const bulge = Math.max(len * 0.22, 0.0018);
-  const cLat = (lat1 + lat2) / 2 + ux * bulge;
-  const cLng = (lng1 + lng2) / 2 + uy * bulge;
-  for (let t = 0; t <= 1.001; t += 0.05) {
-    const lat = (1 - t) * (1 - t) * lat1 + 2 * (1 - t) * t * cLat + t * t * lat2;
-    const lng = (1 - t) * (1 - t) * lng1 + 2 * (1 - t) * t * cLng + t * t * lng2;
-    if (Number.isFinite(lat) && Number.isFinite(lng)) pts.push([lat, lng]);
-  }
-  const midLat = 0.25 * lat1 + 0.5 * cLat + 0.25 * lat2;
-  const midLng = 0.25 * lng1 + 0.5 * cLng + 0.25 * lng2;
-  if (!pts.length || !Number.isFinite(midLat) || !Number.isFinite(midLng)) return null;
-  return { pts, mid: [midLat, midLng] };
+  const pts = [[lat1, lng1], [lat2, lng2]];
+  const mid = [(lat1 + lat2) / 2, (lng1 + lng2) / 2];
+  return { pts, mid };
 }
 
 function redrawAllGeoConnections() {
   const map = window.__geoMap;
   if (!map) return;
-  const connRenderer = window.__geoConnRenderer || L.svg({ pane: 'connectionsPane' });
+  const connRenderer = window.__geoConnRenderer || L.canvas({ pane: 'connectionsPane', padding: 0.5, tolerance: 12 });
   window.__geoConnRenderer = connRenderer;
 
   geoState.manualConns.forEach(c => {
@@ -13172,23 +13159,24 @@ function redrawAllGeoConnections() {
     c.poly = L.polyline(geom.pts, {
       pane: 'connectionsPane',
       renderer: connRenderer,
-      color: '#e11d48',
+      color: '#ef4444',
       weight: 4,
       opacity: 0.95,
-      lineCap: 'round'
+      interactive: true
     }).addTo(map);
 
     c.hitPoly = L.polyline(geom.pts, {
       pane: 'connectionsPane',
       renderer: connRenderer,
-      color: '#e11d48',
+      color: '#ef4444',
       weight: 18,
-      opacity: 0
+      opacity: 0,
+      interactive: true
     }).addTo(map);
 
     const midIcon = L.divIcon({
       className: '',
-      html: '<div style="width:16px;height:16px;border-radius:50%;background:#e11d48;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.45);"></div>',
+      html: '<div style="width:16px;height:16px;border-radius:50%;background:#f472b6;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.45);"></div>',
       iconSize: [16, 16],
       iconAnchor: [8, 8]
     });
@@ -13451,7 +13439,8 @@ function initGeoModule() {
   const connPane = map.createPane('connectionsPane');
   connPane.style.zIndex = '650';
   connPane.style.pointerEvents = 'auto';
-  window.__geoConnRenderer = L.svg({ pane: 'connectionsPane' });
+  window.__geoConnRenderer = L.canvas({ pane: 'connectionsPane', padding: 0.5, tolerance: 12 });
+  map.on('zoomend', () => { if (geoState.manualConns.length) redrawAllGeoConnections(); });
 
   const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
