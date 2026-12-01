@@ -506,11 +506,17 @@
     font-family: inherit;
   }
   .zoom-hud button:hover { border-color: var(--accent); color: var(--accent); }
-  svg {
+  svg:not(.leaflet-zoom-animated) {
     width: 100%;
     height: auto;
     display: block;
     user-select: none;
+  }
+  .leaflet-container svg.leaflet-zoom-animated {
+    width: auto;
+    height: auto;
+    max-width: none;
+    overflow: visible;
   }
   .pent-line {
     cursor: pointer;
@@ -13475,6 +13481,7 @@ function initGeoModule() {
     Object.values(geoState.baseLayers).forEach(l => map.removeLayer(l));
     geoState.baseLayers[chosen].addTo(map);
     document.getElementById('leafletMap').classList.toggle('dark-tiles', chosen === 'dark');
+    redrawAllGeoConnections();
   });
 
   document.getElementById('geoUrbanBtn').addEventListener('click', () => map.setView([2.5703, -77.8854], 15));
