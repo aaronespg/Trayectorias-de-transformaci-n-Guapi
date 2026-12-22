@@ -8,3 +8,8 @@
 !Compartido - Trayectorias de transformación para la pesca artesanal y agricultura/
 !Compartido - Trayectorias de transformación para la pesca artesanal y agricultura/**/
 !Compartido - Trayectorias de transformación para la pesca artesanal y agricultura/**
+
+# Bloquear archivos temporales de Office y secretos dentro de cualquier carpeta
+**/~$*
+*.env
+.env*

@@ -493,7 +493,7 @@
     background: radial-gradient(circle at 50% 52%, var(--svg-bg-1) 0%, var(--svg-bg-2) 100%);
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 8px;
+    padding: 8px 8px 46px;
     margin-top: 10px;
     position: relative;
     overflow: hidden;
@@ -1181,9 +1181,9 @@
     .header-right-col .theme-btn { align-self: flex-start; }
     .header-filter-bar { flex-direction: column; align-items: stretch; gap: 8px; }
     .sste-super-filter { width: 100%; justify-content: space-between; }
-    .main-nav { padding: 0 10px; -webkit-overflow-scrolling: touch; }
-    .main-tab-btn { min-height: 44px; padding: 10px 12px; font-size: 0.82rem; }
-    .kpi-strip { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+    .main-nav { padding: 0 10px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+    .main-tab-btn { min-height: 42px; padding: 9px 10px; font-size: 0.78rem; gap: 6px; }
+    .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); width: 100%; }
     .kpi { min-width: 0; }
     .toolbar-wrap { position: static; }
     .toolbar { padding: 10px 14px; }
@@ -1289,12 +1289,12 @@
 
 <main class="main">
   <section class="card top-card">
-    <div class="card-head">
+    <div class="card-head" style="flex-direction:column;align-items:stretch;gap:10px;">
       <div>
         <h2>1. Gráfico del Sistema Socio-Tecno-Ecológico (SSTE)</h2>
         <p class="sub">Alterna entre el Pentágono (con actantes no humanos en órbita) y el Grafo SSTE (vínculos directos Humano ↔ No Humano).</p>
       </div>
-      <div class="tabs" style="border:none;padding:0;margin:0;align-items:center;">
+      <div class="tabs" style="border:none;padding:0;margin:0;align-items:center;gap:8px;">
         <button class="tab-btn active" id="viewPentBtn">Pentágono + NH</button>
         <button class="tab-btn" id="viewSsteBtn">Grafo SSTE (A ↔ NH)</button>
         <button class="tab-btn btn-ico btn-featured" id="openExpandedPentBtn" title="Abrir pentágono en versión expandida y detallada (ventana flotable)">
@@ -13473,7 +13473,7 @@ function initGeoModule() {
   window.__geoMap = map;
 
   const connPane = map.createPane('connectionsPane');
-  connPane.style.zIndex = '650';
+  connPane.style.zIndex = '450';
   connPane.style.pointerEvents = 'auto';
   window.__geoConnRenderer = L.canvas({ pane: 'connectionsPane', padding: 0.5, tolerance: 12 });
   map.on('zoomend', () => { if (geoState.manualConns.length) redrawAllGeoConnections(); });
