@@ -12,7 +12,9 @@
 <link rel="apple-touch-icon" href="icon-guapi.png" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <style>
   :root {
     --bg: #f1f5f9;
@@ -1423,7 +1425,7 @@
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
           <span>Nuevo registro</span>
         </button>
-        <button type="button" class="hdr-pill-btn" id="openCollabBtn" title="Acceso de equipo investigador, modo edición y conexión Supabase">
+        <button type="button" class="hdr-pill-btn" id="openCollabBtn" title="Acceso de equipo investigador con Google, clave del equipo y Firebase">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
           <span id="collabBtnLabel">Acceso Equipo</span>
         </button>
@@ -13911,25 +13913,32 @@ document.querySelectorAll('.sste-sf-btn').forEach(btn => {
 });
 
 // ============================================================================
-// ETAPAS 2 Y 3: COLABORACIÓN SUPABASE, AUTH, CRUD, VALIDACIÓN Y EXPORTACIÓN
+// ETAPAS 2 Y 3: COLABORACIÓN FIREBASE (GOOGLE AUTH + CLAVE EQUIPO + FIRESTORE)
 // ============================================================================
-const DEFAULT_SUPABASE_CONFIG = {
-  url: '',
-  anonKey: ''
+const ROOT_ADMIN_EMAIL = 'aaronespejo.samac@gmail.com';
+const DEFAULT_FIREBASE_CONFIG = {
+  apiKey: '',
+  authDomain: '',
+  projectId: '',
+  appId: ''
 };
+
 const STORAGE_KEYS = {
-  supaCfg: 'guapi_sste_supabase_cfg_v1',
+  fbCfg: 'guapi_sste_firebase_cfg_v1',
   localEditMode: 'guapi_sste_local_edit_mode_v1',
   localOverlay: 'guapi_sste_local_overlay_v1',
   savedComps: 'guapi_sste_saved_comparisons_v1'
 };
 
 const COLLAB = {
-  supabase: null,
-  cfg: { url: '', anonKey: '' },
+  app: null,
+  auth: null,
+  db: null,
+  cfg: { apiKey: '', authDomain: '', projectId: '', appId: '' },
   cloudSynced: false,
   user: null,
   member: null,
+  teamList: [],
   localEditMode: false,
   savedComparisons: []
 };
@@ -13941,24 +13950,28 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3600);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3800);
+}
+
+function isCloudConfigured() {
+  return Boolean(COLLAB.cfg && COLLAB.cfg.apiKey && COLLAB.cfg.authDomain && COLLAB.cfg.projectId);
 }
 
 function canEdit() {
   if (COLLAB.member && (COLLAB.member.role === 'admin' || COLLAB.member.role === 'editor')) return true;
-  if (!COLLAB.supabase && COLLAB.localEditMode) return true;
+  if (!COLLAB.db && COLLAB.localEditMode) return true;
   return false;
 }
 
 function canDelete() {
   if (COLLAB.member && COLLAB.member.role === 'admin') return true;
-  if (!COLLAB.supabase && COLLAB.localEditMode) return true;
+  if (!COLLAB.db && COLLAB.localEditMode) return true;
   return false;
 }
 
 function getCurrentEditorName() {
-  if (COLLAB.member) return COLLAB.member.email;
-  if (COLLAB.user) return COLLAB.user.email || 'equipo';
+  if (COLLAB.member && COLLAB.member.email) return COLLAB.member.email;
+  if (COLLAB.user && COLLAB.user.email) return COLLAB.user.email;
   return 'edicion_local';
 }
 
@@ -13991,8 +14004,11 @@ function updateCollabHeaderUI() {
   if (COLLAB.member) {
     btn.classList.add('connected');
     lbl.textContent = `Equipo (${COLLAB.member.role})`;
-  } else if (COLLAB.cloudSynced) {
-    lbl.textContent = 'Acceso Equipo (Nube)';
+  } else if (COLLAB.user) {
+    btn.classList.add('local-edit');
+    lbl.textContent = 'Ingresar Clave';
+  } else if (COLLAB.cloudSynced || COLLAB.db) {
+    lbl.textContent = 'Entrar con Google';
   } else if (COLLAB.localEditMode) {
     btn.classList.add('local-edit');
     lbl.textContent = 'Edición Local';
@@ -14009,7 +14025,7 @@ function refreshWholeApp() {
   updateCollabHeaderUI();
 }
 
-// --- Persistencia local (respaldo del navegador cuando no hay Supabase conectado) ---
+// --- Persistencia local (respaldo del navegador cuando no hay Firebase conectado) ---
 function getLocalOverlay() {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.localOverlay);
@@ -14064,60 +14080,106 @@ function saveSavedComparisonsLocal(list) {
   } catch (e) {}
 }
 
-// --- Supabase Client & Sincronización ---
-function getStoredSupabaseConfig() {
-  if (DEFAULT_SUPABASE_CONFIG.url && DEFAULT_SUPABASE_CONFIG.anonKey) {
-    return { ...DEFAULT_SUPABASE_CONFIG };
+// --- Configuración e inicialización de Firebase ---
+function getStoredFirebaseConfig() {
+  if (DEFAULT_FIREBASE_CONFIG.apiKey && DEFAULT_FIREBASE_CONFIG.authDomain && DEFAULT_FIREBASE_CONFIG.projectId) {
+    return { ...DEFAULT_FIREBASE_CONFIG };
   }
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.supaCfg);
+    const raw = localStorage.getItem(STORAGE_KEYS.fbCfg);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && parsed.url && parsed.anonKey) return parsed;
+      if (parsed && parsed.apiKey && parsed.authDomain && parsed.projectId) return parsed;
     }
   } catch (e) {}
-  return { url: '', anonKey: '' };
+  return { apiKey: '', authDomain: '', projectId: '', appId: '' };
+}
+
+function parseFirebaseConfigInput(rawText) {
+  const s = String(rawText || '').trim();
+  if (!s) return null;
+  try {
+    const obj = JSON.parse(s);
+    if (obj.apiKey && obj.authDomain && obj.projectId) return obj;
+  } catch (e) {}
+  const pick = key => {
+    const m = s.match(new RegExp(key + '\\s*:\\s*["\']([^"\']+)["\']'));
+    return m ? m[1].trim() : '';
+  };
+  const cfg = {
+    apiKey: pick('apiKey'),
+    authDomain: pick('authDomain'),
+    projectId: pick('projectId'),
+    storageBucket: pick('storageBucket'),
+    messagingSenderId: pick('messagingSenderId'),
+    appId: pick('appId')
+  };
+  if (cfg.apiKey && cfg.authDomain && cfg.projectId) return cfg;
+  return null;
 }
 
 async function checkTeamMembership() {
   COLLAB.member = null;
-  if (!COLLAB.supabase || !COLLAB.user || !COLLAB.user.email) {
+  COLLAB.teamList = [];
+  if (!COLLAB.db || !COLLAB.user || !COLLAB.user.email) {
     updateCollabHeaderUI();
     return;
   }
+  const emailLow = COLLAB.user.email.toLowerCase();
   try {
-    const { data, error } = await COLLAB.supabase
-      .from('team_members')
-      .select('email, full_name, role')
-      .ilike('email', COLLAB.user.email)
-      .maybeSingle();
-    if (!error && data) {
-      COLLAB.member = data;
+    const doc = await COLLAB.db.collection('team_members').doc(emailLow).get();
+    if (doc.exists) {
+      COLLAB.member = doc.data();
+    } else if (emailLow === ROOT_ADMIN_EMAIL) {
+      COLLAB.member = {
+        email: emailLow,
+        full_name: COLLAB.user.displayName || 'Administrador',
+        role: 'admin'
+      };
+      try {
+        await COLLAB.db.collection('team_members').doc(emailLow).set({
+          ...COLLAB.member,
+          joined_at: new Date().toISOString()
+        }, { merge: true });
+      } catch (e) {}
     }
-  } catch (e) {}
+    if (COLLAB.member && COLLAB.member.role === 'admin') {
+      try {
+        const snap = await COLLAB.db.collection('team_members').get();
+        COLLAB.teamList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      } catch (e) {}
+    }
+  } catch (err) {
+    if (emailLow === ROOT_ADMIN_EMAIL) {
+      COLLAB.member = {
+        email: emailLow,
+        full_name: COLLAB.user.displayName || 'Administrador',
+        role: 'admin'
+      };
+    }
+  }
   updateCollabHeaderUI();
 }
 
-async function syncFromSupabase() {
-  if (!COLLAB.supabase) return false;
+async function syncFromFirestore() {
+  if (!COLLAB.db) return false;
   try {
-    const [rAct, rNh, rRel, rGeo, rComp] = await Promise.all([
-      COLLAB.supabase.from('actors').select('*').order('id'),
-      COLLAB.supabase.from('non_humans').select('*').order('id'),
-      COLLAB.supabase.from('relations').select('*').order('id'),
-      COLLAB.supabase.from('geo_points').select('*'),
-      COLLAB.supabase.from('saved_comparisons').select('*').order('created_at', { ascending: false })
+    const [sAct, sNh, sRel, sGeo, sComp] = await Promise.all([
+      COLLAB.db.collection('actors').get(),
+      COLLAB.db.collection('non_humans').get(),
+      COLLAB.db.collection('relations').get(),
+      COLLAB.db.collection('geo_points').get(),
+      COLLAB.db.collection('saved_comparisons').get()
     ]);
-    if (rAct.error || rNh.error || rRel.error) {
-      console.warn('Supabase sync warning:', rAct.error || rNh.error || rRel.error);
-      return false;
-    }
-    if (rAct.data && rAct.data.length > 0) {
-      DATA.actors = rAct.data.map(a => {
-        SSTE_SYSTEM_MAP[a.id] = a.sste_system || 'ambos';
+
+    if (!sAct.empty) {
+      DATA.actors = sAct.docs.map(doc => {
+        const a = doc.data();
+        const id = a.id || doc.id;
+        SSTE_SYSTEM_MAP[id] = a.sste_system || 'ambos';
         return {
-          id: a.id,
-          name: a.name,
+          id,
+          name: a.name || '',
           ingredient: a.ingredient || 'Actor',
           subtype: a.subtype || '',
           dimRaw: (a.dims || []).join(' · '),
@@ -14136,14 +14198,17 @@ async function syncFromSupabase() {
           updatedBy: a.updated_by || '',
           updatedAt: a.updated_at || ''
         };
-      });
+      }).sort((x, y) => String(x.id).localeCompare(String(y.id), undefined, { numeric: true }));
     }
-    if (rNh.data && rNh.data.length > 0) {
-      DATA.nonHumans = rNh.data.map(n => {
-        SSTE_SYSTEM_MAP[n.id] = n.sste_system || 'ambos';
+
+    if (!sNh.empty) {
+      DATA.nonHumans = sNh.docs.map(doc => {
+        const n = doc.data();
+        const id = n.id || doc.id;
+        SSTE_SYSTEM_MAP[id] = n.sste_system || 'ambos';
         return {
-          id: n.id,
-          name: n.name,
+          id,
+          name: n.name || '',
           ingredient: n.ingredient || 'Material/Recurso',
           subtype: n.subtype || '',
           dimRaw: (n.dims || []).join(' · '),
@@ -14158,69 +14223,85 @@ async function syncFromSupabase() {
           updatedBy: n.updated_by || '',
           updatedAt: n.updated_at || ''
         };
-      });
+      }).sort((x, y) => String(x.id).localeCompare(String(y.id), undefined, { numeric: true }));
     }
-    if (rRel.data && rRel.data.length > 0) {
-      DATA.relations = rRel.data.map(r => ({
-        dbId: r.id,
-        actor1: r.actor1,
-        actor2: r.actor2,
-        type: r.rel_type || '',
-        exchange: r.exchange || '',
-        effect: r.effect || '',
-        evidence: r.evidence || '',
-        reviewStatus: r.review_status || 'borrador_ia',
-        updatedBy: r.updated_by || ''
-      }));
+
+    if (!sRel.empty) {
+      DATA.relations = sRel.docs.map(doc => {
+        const r = doc.data();
+        return {
+          dbId: doc.id,
+          actor1: r.actor1 || '',
+          actor2: r.actor2 || '',
+          type: r.rel_type || r.type || '',
+          exchange: r.exchange || '',
+          effect: r.effect || '',
+          evidence: r.evidence || '',
+          reviewStatus: r.review_status || 'borrador_ia',
+          updatedBy: r.updated_by || ''
+        };
+      }).sort((x, y) => String(x.dbId).localeCompare(String(y.dbId), undefined, { numeric: true }));
     }
-    if (!rGeo.error && rGeo.data && rGeo.data.length > 0) {
-      rGeo.data.forEach(g => {
-        GEO_ASSIGNMENTS[g.entity_id] = {
-          id: g.entity_id,
-          lat: g.lat,
-          lng: g.lng,
-          zona: g.zona,
-          certainty: g.certainty,
-          zoneType: g.zone_type,
+
+    if (!sGeo.empty) {
+      sGeo.docs.forEach(doc => {
+        const g = doc.data();
+        const eid = g.entity_id || doc.id;
+        GEO_ASSIGNMENTS[eid] = {
+          id: eid,
+          lat: g.lat != null ? g.lat : null,
+          lng: g.lng != null ? g.lng : null,
+          zona: g.zona || 'Sin ubicación predeterminada',
+          certainty: g.certainty || 'Sin asignar',
+          zoneType: g.zone_type || 'unassigned',
           hasDefault: Boolean(g.has_default)
         };
       });
     }
-    if (!rComp.error && Array.isArray(rComp.data)) {
-      COLLAB.savedComparisons = rComp.data.map(c => ({
-        id: c.id,
-        title: c.title,
-        targetKeys: c.target_keys || [],
-        notes: c.notes || '',
-        createdBy: c.created_by || ''
-      }));
+
+    if (!sComp.empty) {
+      COLLAB.savedComparisons = sComp.docs.map(doc => {
+        const c = doc.data();
+        return {
+          id: doc.id,
+          title: c.title || 'Cruce guardado',
+          targetKeys: Array.isArray(c.target_keys) ? c.target_keys : [],
+          notes: c.notes || '',
+          createdBy: c.created_by || '',
+          createdAt: c.created_at || ''
+        };
+      }).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     }
+
     COLLAB.cloudSynced = true;
     refreshWholeApp();
     return true;
   } catch (err) {
-    console.warn('Supabase sync exception:', err);
+    console.warn('Firestore sync warning:', err);
     return false;
   }
 }
 
 async function writeAuditLog(tableName, recordId, action, diffObj) {
-  if (!COLLAB.supabase || !COLLAB.member) return;
+  if (!COLLAB.db || !COLLAB.member) return;
   try {
-    await COLLAB.supabase.from('audit_log').insert({
+    await COLLAB.db.collection('audit_log').add({
       table_name: tableName,
       record_id: String(recordId),
       action,
       changed_by: getCurrentEditorName(),
+      changed_at: new Date().toISOString(),
       diff_json: diffObj || {}
     });
   } catch (e) {}
 }
 
-async function initSupabaseConnection(cfg) {
-  COLLAB.cfg = cfg || getStoredSupabaseConfig();
-  if (!COLLAB.cfg.url || !COLLAB.cfg.anonKey || !window.supabase) {
-    COLLAB.supabase = null;
+async function initFirebaseConnection(cfg) {
+  COLLAB.cfg = cfg || getStoredFirebaseConfig();
+  if (!isCloudConfigured() || typeof window.firebase === 'undefined') {
+    COLLAB.app = null;
+    COLLAB.auth = null;
+    COLLAB.db = null;
     COLLAB.cloudSynced = false;
     COLLAB.savedComparisons = loadSavedComparisonsLocal();
     COLLAB.localEditMode = localStorage.getItem(STORAGE_KEYS.localEditMode) === '1';
@@ -14229,25 +14310,112 @@ async function initSupabaseConnection(cfg) {
     return false;
   }
   try {
-    COLLAB.supabase = window.supabase.createClient(COLLAB.cfg.url, COLLAB.cfg.anonKey);
-    const { data: sessData } = await COLLAB.supabase.auth.getSession();
-    COLLAB.user = sessData && sessData.session ? sessData.session.user : null;
-    await checkTeamMembership();
-    COLLAB.supabase.auth.onAuthStateChange(async (_event, session) => {
-      COLLAB.user = session ? session.user : null;
+    if (window.firebase.apps && window.firebase.apps.length) {
+      COLLAB.app = window.firebase.apps[0];
+    } else {
+      COLLAB.app = window.firebase.initializeApp(COLLAB.cfg);
+    }
+    COLLAB.auth = window.firebase.auth();
+    COLLAB.db = window.firebase.firestore();
+
+    COLLAB.auth.onAuthStateChanged(async user => {
+      COLLAB.user = user || null;
       await checkTeamMembership();
+      updateCollabHeaderUI();
     });
-    const ok = await syncFromSupabase();
+
+    const ok = await syncFromFirestore();
     if (!ok) {
       COLLAB.savedComparisons = loadSavedComparisonsLocal();
       refreshWholeApp();
     }
     return ok;
   } catch (err) {
-    COLLAB.supabase = null;
+    console.warn('Firebase init error:', err);
+    COLLAB.db = null;
+    COLLAB.auth = null;
     COLLAB.cloudSynced = false;
     refreshWholeApp();
     return false;
+  }
+}
+
+// --- Carga inicial 1-clic de los 298 registros + 108 relaciones a Firestore (solo Admin) ---
+async function seedFirestoreFromStatic() {
+  if (!COLLAB.db || !COLLAB.member || COLLAB.member.role !== 'admin') return;
+  if (!confirm(`Se subirán a Cloud Firestore ${DATA.actors.length} actores, ${DATA.nonHumans.length} no humanos, ${DATA.relations.length} relaciones y ${Object.keys(GEO_ASSIGNMENTS).length} ubicaciones georreferenciadas. ¿Deseas continuar?`)) return;
+
+  const ops = [];
+  const now = new Date().toISOString();
+
+  DATA.actors.forEach(a => {
+    ops.push({
+      ref: COLLAB.db.collection('actors').doc(a.id),
+      data: {
+        id: a.id, name: a.name || '', ingredient: 'Actor', subtype: a.subtype || '',
+        dims: Array.isArray(a.dims) ? a.dims : [], scale: a.scale || '', mlp: a.mlp || '',
+        sste_system: SSTE_SYSTEM_MAP[a.id] || 'ambos',
+        interests: a.interests || '', resources: a.resources || '', knowledge: a.knowledge || '',
+        position: a.position || '', power: a.power || '', source: a.source || '',
+        evidence: a.evidence || '', files: Array.isArray(a.files) ? a.files : [],
+        review_status: a.reviewStatus || 'borrador_ia', updated_by: getCurrentEditorName(), updated_at: now
+      }
+    });
+  });
+
+  DATA.nonHumans.forEach(n => {
+    const cl = classifyNonHumanSSTE(n);
+    ops.push({
+      ref: COLLAB.db.collection('non_humans').doc(n.id),
+      data: {
+        id: n.id, name: n.name || '', ingredient: n.ingredient || 'Material/Recurso',
+        sste_cat: cl.ssteCat, geels_type: cl.geels ? cl.geels.geelsType : null,
+        subtype: n.subtype || '', dims: Array.isArray(n.dims) ? n.dims : [],
+        mlp: n.mlp || '', sste_system: SSTE_SYSTEM_MAP[n.id] || 'ambos',
+        fn: n.fn || '', effect: n.effect || '', source: n.source || '',
+        evidence: n.evidence || '', files: Array.isArray(n.files) ? n.files : [],
+        review_status: n.reviewStatus || 'borrador_ia', updated_by: getCurrentEditorName(), updated_at: now
+      }
+    });
+  });
+
+  DATA.relations.forEach((r, idx) => {
+    const rid = r.dbId || ('R-' + String(idx + 1).padStart(3, '0'));
+    ops.push({
+      ref: COLLAB.db.collection('relations').doc(rid),
+      data: {
+        actor1: r.actor1 || '', actor2: r.actor2 || '', rel_type: r.type || '',
+        exchange: r.exchange || '', effect: r.effect || '', evidence: r.evidence || '',
+        review_status: r.reviewStatus || 'borrador_ia', updated_by: getCurrentEditorName(), updated_at: now
+      }
+    });
+  });
+
+  Object.entries(GEO_ASSIGNMENTS).forEach(([eid, g]) => {
+    ops.push({
+      ref: COLLAB.db.collection('geo_points').doc(eid),
+      data: {
+        entity_id: eid, zone_key: g.zoneType || 'NONE', zona: g.zona || 'Sin ubicación predeterminada',
+        lat: g.lat != null ? g.lat : null, lng: g.lng != null ? g.lng : null,
+        certainty: g.certainty || 'Sin asignar', zone_type: g.zoneType || 'unassigned',
+        has_default: Boolean(g.hasDefault), updated_by: getCurrentEditorName(), updated_at: now
+      }
+    });
+  });
+
+  showToast(`Subiendo ${ops.length} documentos a Firebase...`);
+  try {
+    const chunkSize = 400;
+    for (let i = 0; i < ops.length; i += chunkSize) {
+      const batch = COLLAB.db.batch();
+      ops.slice(i, i + chunkSize).forEach(op => batch.set(op.ref, op.data, { merge: true }));
+      await batch.commit();
+    }
+    await writeAuditLog('system', 'seed_298', 'INSERT', { total_docs: ops.length });
+    await syncFromFirestore();
+    showToast(`Base cargada en Firebase correctamente (${ops.length} documentos).`);
+  } catch (err) {
+    showToast('Error al subir base a Firebase: ' + (err.message || err));
   }
 }
 
@@ -14298,18 +14466,19 @@ async function toggleItemValidation(id) {
   arr[idx].reviewStatus = next;
   arr[idx].updatedBy = getCurrentEditorName();
 
-  if (COLLAB.supabase && COLLAB.member) {
-    const tbl = isActor ? 'actors' : 'non_humans';
-    const { error } = await COLLAB.supabase.from(tbl).update({
-      review_status: next,
-      updated_by: getCurrentEditorName(),
-      updated_at: new Date().toISOString()
-    }).eq('id', id);
-    if (error) {
-      showToast('Error al guardar validación en Supabase: ' + error.message);
+  if (COLLAB.db && COLLAB.member) {
+    const col = isActor ? 'actors' : 'non_humans';
+    try {
+      await COLLAB.db.collection(col).doc(id).set({
+        review_status: next,
+        updated_by: getCurrentEditorName(),
+        updated_at: new Date().toISOString()
+      }, { merge: true });
+      await writeAuditLog(col, id, 'UPDATE', { review_status: next });
+    } catch (err) {
+      showToast('Error al guardar validación en Firebase: ' + (err.message || err));
       return;
     }
-    await writeAuditLog(tbl, id, 'UPDATE', { review_status: next });
   } else {
     const ov = getLocalOverlay();
     if (isActor) ov.actors[id] = arr[idx];
@@ -14330,17 +14499,20 @@ async function toggleRelationValidation(rIdx) {
   const next = cur === 'validado_equipo' ? 'borrador_ia' : 'validado_equipo';
   r.reviewStatus = next;
 
-  if (COLLAB.supabase && COLLAB.member && r.dbId) {
-    const { error } = await COLLAB.supabase.from('relations').update({
-      review_status: next,
-      updated_by: getCurrentEditorName(),
-      updated_at: new Date().toISOString()
-    }).eq('id', r.dbId);
-    if (error) {
-      showToast('Error al actualizar relación en Supabase: ' + error.message);
+  if (COLLAB.db && COLLAB.member) {
+    const docId = r.dbId || ('R-' + String(rIdx + 1).padStart(3, '0'));
+    r.dbId = docId;
+    try {
+      await COLLAB.db.collection('relations').doc(docId).set({
+        review_status: next,
+        updated_by: getCurrentEditorName(),
+        updated_at: new Date().toISOString()
+      }, { merge: true });
+      await writeAuditLog('relations', docId, 'UPDATE', { review_status: next });
+    } catch (err) {
+      showToast('Error al actualizar relación en Firebase: ' + (err.message || err));
       return;
     }
-    await writeAuditLog('relations', r.dbId, 'UPDATE', { review_status: next });
   } else {
     const ov = getLocalOverlay();
     ov.relations = DATA.relations;
@@ -14355,15 +14527,16 @@ async function deleteItemRecord(id) {
   if (!canDelete()) return;
   if (!confirm(`¿Seguro que deseas eliminar definitivamente el registro ${id}? Esta acción quedará registrada.`)) return;
   const isActor = id.startsWith('A-');
-  if (COLLAB.supabase && COLLAB.member) {
-    const tbl = isActor ? 'actors' : 'non_humans';
-    const { error } = await COLLAB.supabase.from(tbl).delete().eq('id', id);
-    if (error) {
-      showToast('Error al eliminar en Supabase: ' + error.message);
+  if (COLLAB.db && COLLAB.member) {
+    const col = isActor ? 'actors' : 'non_humans';
+    try {
+      await COLLAB.db.collection(col).doc(id).delete();
+      await COLLAB.db.collection('geo_points').doc(id).delete().catch(() => {});
+      await writeAuditLog(col, id, 'DELETE', { id });
+    } catch (err) {
+      showToast('Error al eliminar en Firebase: ' + (err.message || err));
       return;
     }
-    await COLLAB.supabase.from('geo_points').delete().eq('entity_id', id);
-    await writeAuditLog(tbl, id, 'DELETE', { id });
   } else {
     const ov = getLocalOverlay();
     if (!ov.deletedIds.includes(id)) ov.deletedIds.push(id);
@@ -14387,16 +14560,18 @@ async function deleteRelationRecord(rIdx) {
   const r = DATA.relations[rIdx];
   if (!r) return;
   if (!confirm(`¿Seguro que deseas eliminar la relación "${r.actor1} <-> ${r.actor2}"?`)) return;
-  if (COLLAB.supabase && COLLAB.member && r.dbId) {
-    const { error } = await COLLAB.supabase.from('relations').delete().eq('id', r.dbId);
-    if (error) {
-      showToast('Error al eliminar relación en Supabase: ' + error.message);
+  if (COLLAB.db && COLLAB.member) {
+    const docId = r.dbId || ('R-' + String(rIdx + 1).padStart(3, '0'));
+    try {
+      await COLLAB.db.collection('relations').doc(docId).delete();
+      await writeAuditLog('relations', docId, 'DELETE', { actor1: r.actor1, actor2: r.actor2 });
+    } catch (err) {
+      showToast('Error al eliminar relación en Firebase: ' + (err.message || err));
       return;
     }
-    await writeAuditLog('relations', r.dbId, 'DELETE', { actor1: r.actor1, actor2: r.actor2 });
   }
   DATA.relations.splice(rIdx, 1);
-  if (!COLLAB.supabase) {
+  if (!COLLAB.db) {
     const ov = getLocalOverlay();
     ov.relations = DATA.relations;
     saveLocalOverlay(ov);
@@ -14581,7 +14756,7 @@ function openRecordFormModal(kind, rec, relIdx) {
       </div>
     </form>
   `;
-  openCollabModal(`<span class="pill mlp">${isEdit ? 'Edición' : 'Nuevo registro'}</span> <span class="pill src">${COLLAB.member ? 'Nube Supabase' : 'Modo Local'}</span>`, title, body);
+  openCollabModal(`<span class="pill mlp">${isEdit ? 'Edición' : 'Nuevo registro'}</span> <span class="pill src">${COLLAB.member ? 'Nube Firebase' : 'Modo Local'}</span>`, title, body);
   document.getElementById('collabRecordForm').addEventListener('submit', handleRecordFormSubmit);
 }
 
@@ -14606,31 +14781,30 @@ async function handleRecordFormSubmit(ev) {
     };
     if (!rec.actor1 || !rec.actor2) { showToast('Completa Actor 1 y Actor 2.'); return; }
 
-    if (COLLAB.supabase && COLLAB.member) {
+    if (COLLAB.db && COLLAB.member) {
       const payload = {
-        actor1: rec.actor1,
-        actor2: rec.actor2,
-        rel_type: rec.type,
-        exchange: rec.exchange,
-        effect: rec.effect,
-        evidence: rec.evidence,
-        review_status: rec.reviewStatus,
-        updated_by: getCurrentEditorName(),
+        actor1: rec.actor1, actor2: rec.actor2, rel_type: rec.type,
+        exchange: rec.exchange, effect: rec.effect, evidence: rec.evidence,
+        review_status: rec.reviewStatus, updated_by: getCurrentEditorName(),
         updated_at: new Date().toISOString()
       };
-      if (isEdit && relIdx >= 0 && DATA.relations[relIdx] && DATA.relations[relIdx].dbId) {
-        const dbId = DATA.relations[relIdx].dbId;
-        const { error } = await COLLAB.supabase.from('relations').update(payload).eq('id', dbId);
-        if (error) { showToast('Error Supabase: ' + error.message); return; }
-        rec.dbId = dbId;
-        DATA.relations[relIdx] = rec;
-        await writeAuditLog('relations', dbId, 'UPDATE', payload);
-      } else {
-        const { data, error } = await COLLAB.supabase.from('relations').insert(payload).select().single();
-        if (error) { showToast('Error Supabase: ' + error.message); return; }
-        rec.dbId = data.id;
-        DATA.relations.push(rec);
-        await writeAuditLog('relations', data.id, 'INSERT', payload);
+      try {
+        if (isEdit && relIdx >= 0 && DATA.relations[relIdx]) {
+          const docId = DATA.relations[relIdx].dbId || ('R-' + String(relIdx + 1).padStart(3, '0'));
+          await COLLAB.db.collection('relations').doc(docId).set(payload, { merge: true });
+          rec.dbId = docId;
+          DATA.relations[relIdx] = rec;
+          await writeAuditLog('relations', docId, 'UPDATE', payload);
+        } else {
+          const docId = 'R-' + String(Date.now());
+          await COLLAB.db.collection('relations').doc(docId).set(payload);
+          rec.dbId = docId;
+          DATA.relations.push(rec);
+          await writeAuditLog('relations', docId, 'INSERT', payload);
+        }
+      } catch (err) {
+        showToast('Error Firebase: ' + (err.message || err));
+        return;
       }
     } else {
       if (isEdit && relIdx >= 0) DATA.relations[relIdx] = { ...DATA.relations[relIdx], ...rec };
@@ -14676,7 +14850,7 @@ async function handleRecordFormSubmit(ev) {
       reviewStatus: String(fd.get('review_status') || 'borrador_ia')
     };
 
-    if (COLLAB.supabase && COLLAB.member) {
+    if (COLLAB.db && COLLAB.member) {
       const payload = {
         id: rec.id, name: rec.name, ingredient: 'Actor', subtype: rec.subtype,
         dims: rec.dims, scale: rec.scale, mlp: rec.mlp, sste_system: ssteSys,
@@ -14685,9 +14859,13 @@ async function handleRecordFormSubmit(ev) {
         evidence: rec.evidence, files: rec.files, review_status: rec.reviewStatus,
         updated_by: getCurrentEditorName(), updated_at: new Date().toISOString()
       };
-      const { error } = await COLLAB.supabase.from('actors').upsert(payload);
-      if (error) { showToast('Error Supabase: ' + error.message); return; }
-      await writeAuditLog('actors', rec.id, isEdit ? 'UPDATE' : 'INSERT', payload);
+      try {
+        await COLLAB.db.collection('actors').doc(rec.id).set(payload, { merge: true });
+        await writeAuditLog('actors', rec.id, isEdit ? 'UPDATE' : 'INSERT', payload);
+      } catch (err) {
+        showToast('Error Firebase: ' + (err.message || err));
+        return;
+      }
     } else {
       const ov = getLocalOverlay();
       ov.actors[rec.id] = rec;
@@ -14722,7 +14900,7 @@ async function handleRecordFormSubmit(ev) {
     };
     const cl = classifyNonHumanSSTE(rec);
 
-    if (COLLAB.supabase && COLLAB.member) {
+    if (COLLAB.db && COLLAB.member) {
       const payload = {
         id: rec.id, name: rec.name, ingredient: rec.ingredient,
         sste_cat: cl.ssteCat, geels_type: cl.geels ? cl.geels.geelsType : null,
@@ -14731,9 +14909,13 @@ async function handleRecordFormSubmit(ev) {
         files: rec.files, review_status: rec.reviewStatus,
         updated_by: getCurrentEditorName(), updated_at: new Date().toISOString()
       };
-      const { error } = await COLLAB.supabase.from('non_humans').upsert(payload);
-      if (error) { showToast('Error Supabase: ' + error.message); return; }
-      await writeAuditLog('non_humans', rec.id, isEdit ? 'UPDATE' : 'INSERT', payload);
+      try {
+        await COLLAB.db.collection('non_humans').doc(rec.id).set(payload, { merge: true });
+        await writeAuditLog('non_humans', rec.id, isEdit ? 'UPDATE' : 'INSERT', payload);
+      } catch (err) {
+        showToast('Error Firebase: ' + (err.message || err));
+        return;
+      }
     } else {
       const ov = getLocalOverlay();
       ov.nonHumans[rec.id] = rec;
@@ -14756,7 +14938,7 @@ async function handleRecordFormSubmit(ev) {
 // --- Etapa 3: Persistencia Pestaña 3 (Coordenadas) ---
 async function persistGeoPoint(id, rec) {
   if (!rec) return;
-  if (COLLAB.supabase && COLLAB.member) {
+  if (COLLAB.db && COLLAB.member) {
     const payload = {
       entity_id: id,
       zone_key: rec.zoneType || 'CUSTOM',
@@ -14769,11 +14951,11 @@ async function persistGeoPoint(id, rec) {
       updated_by: getCurrentEditorName(),
       updated_at: new Date().toISOString()
     };
-    const { error } = await COLLAB.supabase.from('geo_points').upsert(payload);
-    if (!error) {
+    try {
+      await COLLAB.db.collection('geo_points').doc(id).set(payload, { merge: true });
       await writeAuditLog('geo_points', id, 'UPDATE', { lat: rec.lat, lng: rec.lng, zona: rec.zona });
-      showToast(`Coordenadas de ${id} guardadas en Supabase.`);
-    }
+      showToast(`Coordenadas de ${id} guardadas en Firebase.`);
+    } catch (e) {}
   } else if (COLLAB.localEditMode) {
     const ov = getLocalOverlay();
     ov.geo[id] = rec;
@@ -14806,21 +14988,27 @@ async function saveCurrentDropComparison() {
     title: title.trim(),
     targetKeys: keys,
     notes: '',
-    createdBy: getCurrentEditorName()
+    createdBy: getCurrentEditorName(),
+    createdAt: new Date().toISOString()
   };
 
-  if (COLLAB.supabase && COLLAB.member) {
-    const { data, error } = await COLLAB.supabase.from('saved_comparisons').insert({
-      title: entry.title,
-      target_keys: entry.targetKeys,
-      notes: entry.notes,
-      created_by: entry.createdBy
-    }).select().single();
-    if (error) { showToast('Error al guardar cruce en Supabase: ' + error.message); return; }
-    entry.id = data.id;
-    COLLAB.savedComparisons.unshift(entry);
+  if (COLLAB.db && COLLAB.member) {
+    try {
+      const ref = await COLLAB.db.collection('saved_comparisons').add({
+        title: entry.title,
+        target_keys: entry.targetKeys,
+        notes: entry.notes,
+        created_by: entry.createdBy,
+        created_at: entry.createdAt
+      });
+      entry.id = ref.id;
+      COLLAB.savedComparisons.unshift(entry);
+    } catch (err) {
+      showToast('Error al guardar cruce en Firebase: ' + (err.message || err));
+      return;
+    }
   } else {
-    entry.id = Date.now();
+    entry.id = String(Date.now());
     COLLAB.savedComparisons.unshift(entry);
     saveSavedComparisonsLocal(COLLAB.savedComparisons);
   }
@@ -14843,144 +15031,248 @@ document.getElementById('dropSavedCompSelect').addEventListener('change', e => {
   showToast(`Cruce cargado: ${comp.title}`);
 });
 
-// --- Panel de Acceso del Equipo y Conexión Supabase ---
-function openCollabPanel() {
-  const hasCfg = Boolean(COLLAB.cfg.url && COLLAB.cfg.anonKey);
-  const statusBadge = COLLAB.member
-    ? `<span class="pill validado">Conectado · ${escapeHtml(COLLAB.member.full_name)} (${escapeHtml(COLLAB.member.role)})</span>`
-    : (COLLAB.cloudSynced
-      ? `<span class="pill Actor">Nube Supabase conectada (solo lectura)</span>`
-      : (COLLAB.localEditMode
-        ? `<span class="pill Regla">Modo Edición Local activo</span>`
-        : `<span class="pill borrador">Modo Lectura Pública (base estática)</span>`));
-
-  const authBlock = hasCfg ? (
-    COLLAB.user ? `
-      <div class="m-section">
-        <h4>Sesión de equipo activa</h4>
-        <p><strong>Correo:</strong> ${escapeHtml(COLLAB.user.email)}<br/>
-        <strong>Permiso en base de datos:</strong> ${COLLAB.member ? `${escapeHtml(COLLAB.member.role.toUpperCase())} (autorizado en team_members)` : 'No figura en public.team_members (solo lectura). Pide al administrador agregar tu correo.'}</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-          <button type="button" class="tab-btn active" onclick="syncFromSupabase().then(() => showToast('Datos sincronizados desde Supabase.'))">Sincronizar ahora</button>
-          <button type="button" class="tab-btn" onclick="handleSupabaseLogout()">Cerrar sesión</button>
-        </div>
-      </div>
-    ` : `
-      <div class="m-section">
-        <h4>Iniciar sesión como miembro del equipo investigador</h4>
-        <p style="margin-bottom:10px;">Solo los correos registrados en <code>public.team_members</code> pueden crear, editar o validar fichas.</p>
-        <form id="supaLoginForm" class="collab-form-grid">
-          <div class="collab-field full">
-            <label>Correo institucional o autorizado</label>
-            <input type="email" name="email" required placeholder="nombre@unal.edu.co" />
-          </div>
-          <div class="collab-field full">
-            <label>Contraseña (déjalo vacío para recibir un enlace mágico al correo)</label>
-            <input type="password" name="password" placeholder="Opcional si prefieres enlace mágico por correo" />
-          </div>
-          <div class="collab-field full" style="flex-direction:row;gap:8px;flex-wrap:wrap;">
-            <button type="submit" class="tab-btn active">Entrar / Enviar enlace de acceso</button>
-          </div>
-        </form>
-      </div>
-    `
-  ) : `
-    <div class="m-section">
-      <h4>Edición inmediata en este navegador (sin configurar nube todavía)</h4>
-      <p style="margin-bottom:10px;">Mientras conectas tu proyecto de Supabase, puedes activar el <strong>Modo Edición Local</strong> para crear, editar y validar actores o mover puntos en el mapa. Todos los cambios se guardan en tu navegador y puedes exportarlos en Excel, Gephi o JSON.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="tab-btn active" onclick="toggleLocalEditMode()">${COLLAB.localEditMode ? 'Desactivar Modo Edición Local' : 'Activar Modo Edición Local'}</button>
-        <button type="button" class="tab-btn" onclick="resetLocalOverlay()">Restaurar datos base (borrar cambios locales)</button>
-      </div>
-    </div>
-  `;
-
-  const configBlock = `
-    <div class="m-section">
-      <h4>Configuración de conexión Supabase (Base Colaborativa en la Nube)</h4>
-      <p style="margin-bottom:10px;">Pega aquí la <strong>Project URL</strong> y la <strong>anon / public key</strong> de tu proyecto Supabase (tras ejecutar los scripts <code>supabase_schema_etapa1.sql</code> y <code>supabase_seed_298.sql</code>). Nunca pegues la <code>service_role</code> key.</p>
-      <form id="supaConfigForm" class="collab-form-grid">
-        <div class="collab-field full">
-          <label>Supabase Project URL</label>
-          <input type="url" name="url" value="${escapeHtml(COLLAB.cfg.url)}" placeholder="https://xxxxxxxxxxxx.supabase.co" />
-        </div>
-        <div class="collab-field full">
-          <label>Supabase Anon / Public Key</label>
-          <input type="text" name="anonKey" value="${escapeHtml(COLLAB.cfg.anonKey)}" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
-        </div>
-        <div class="collab-field full" style="flex-direction:row;gap:8px;flex-wrap:wrap;">
-          <button type="submit" class="tab-btn active">Guardar y Conectar Nube</button>
-          ${hasCfg ? `<button type="button" class="tab-btn" onclick="disconnectSupabaseConfig()">Desconectar Nube</button>` : ''}
-        </div>
-      </form>
-    </div>
-  `;
-
-  openCollabModal(statusBadge, 'Acceso del Equipo Investigador y Base Colaborativa', authBlock + configBlock);
-
-  const lf = document.getElementById('supaLoginForm');
-  if (lf) lf.addEventListener('submit', handleSupabaseLogin);
-  const cf = document.getElementById('supaConfigForm');
-  if (cf) cf.addEventListener('submit', handleSupabaseConfigSave);
-}
-
-async function handleSupabaseLogin(ev) {
-  ev.preventDefault();
-  if (!COLLAB.supabase) return;
-  const fd = new FormData(ev.target);
-  const email = String(fd.get('email') || '').trim();
-  const password = String(fd.get('password') || '').trim();
-  if (!email) return;
-
-  if (password) {
-    const { data, error } = await COLLAB.supabase.auth.signInWithPassword({ email, password });
-    if (error) { showToast('Error al iniciar sesión: ' + error.message); return; }
-    COLLAB.user = data.user;
+// --- Autenticación con Google + Canje de Clave del Equipo + Panel Admin ---
+async function handleGoogleSignIn() {
+  if (!COLLAB.auth) { showToast('Primero configura Firebase abajo.'); return; }
+  const provider = new window.firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    const res = await COLLAB.auth.signInWithPopup(provider);
+    COLLAB.user = res.user;
     await checkTeamMembership();
-    closeCollabModal();
-    showToast('Sesión iniciada correctamente.');
-  } else {
-    const { error } = await COLLAB.supabase.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: window.location.href.split('#')[0] }
-    });
-    if (error) { showToast('Error al enviar enlace: ' + error.message); return; }
-    showToast(`Enlace mágico enviado a ${email}. Revisa tu correo.`);
+    openCollabPanel();
+    if (COLLAB.member) {
+      showToast(`Bienvenido ${COLLAB.member.full_name || COLLAB.user.email}. Edición activada.`);
+    } else {
+      showToast('Cuenta de Google verificada. Ingresa la clave del equipo para activar edición.');
+    }
+  } catch (err) {
+    if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
+      await COLLAB.auth.signInWithRedirect(provider);
+    } else {
+      showToast('Error al iniciar sesión con Google: ' + (err.message || err));
+    }
   }
 }
 
-async function handleSupabaseLogout() {
-  if (!COLLAB.supabase) return;
-  await COLLAB.supabase.auth.signOut();
+async function handleRedeemTeamKey(ev) {
+  ev.preventDefault();
+  if (!COLLAB.db || !COLLAB.user || !COLLAB.user.email) return;
+  const fd = new FormData(ev.target);
+  const key = String(fd.get('invite_key') || '').trim();
+  if (!key) { showToast('Escribe la clave de acceso que te compartió el equipo.'); return; }
+  const emailLow = COLLAB.user.email.toLowerCase();
+  try {
+    await COLLAB.db.collection('team_members').doc(emailLow).set({
+      email: emailLow,
+      full_name: COLLAB.user.displayName || emailLow.split('@')[0],
+      role: 'editor',
+      invite_key: key,
+      joined_at: new Date().toISOString()
+    });
+    await checkTeamMembership();
+    closeCollabModal();
+    showToast('Clave aceptada. Tu correo de Google ya tiene permisos de edición.');
+  } catch (err) {
+    showToast('Clave incorrecta o desactivada por el administrador.');
+  }
+}
+
+async function handleAdminSaveTeamKey(ev) {
+  ev.preventDefault();
+  if (!COLLAB.db || !COLLAB.member || COLLAB.member.role !== 'admin') return;
+  const fd = new FormData(ev.target);
+  const newKey = String(fd.get('team_key') || '').trim();
+  const active = fd.get('active') === 'on';
+  if (!newKey) { showToast('Ingresa una clave válida (mínimo 4 caracteres).'); return; }
+  try {
+    await COLLAB.db.collection('private_config').doc('invite').set({
+      team_key: newKey,
+      active,
+      updated_by: getCurrentEditorName(),
+      updated_at: new Date().toISOString()
+    });
+    showToast(active ? 'Clave de acceso del equipo guardada y activada en el servidor.' : 'Clave guardada en estado desactivado.');
+  } catch (err) {
+    showToast('Error al guardar clave: ' + (err.message || err));
+  }
+}
+
+async function handleRevokeMember(emailId) {
+  if (!COLLAB.db || !COLLAB.member || COLLAB.member.role !== 'admin') return;
+  if (emailId === ROOT_ADMIN_EMAIL) { showToast('No puedes revocar al administrador principal.'); return; }
+  if (!confirm(`¿Revocar el permiso de edición a ${emailId}?`)) return;
+  try {
+    await COLLAB.db.collection('team_members').doc(emailId).delete();
+    await checkTeamMembership();
+    openCollabPanel();
+    showToast(`Permiso revocado para ${emailId}.`);
+  } catch (err) {
+    showToast('Error al revocar miembro: ' + (err.message || err));
+  }
+}
+
+async function handleFirebaseLogout() {
+  if (!COLLAB.auth) return;
+  await COLLAB.auth.signOut();
   COLLAB.user = null;
   COLLAB.member = null;
+  COLLAB.teamList = [];
   updateCollabHeaderUI();
   closeCollabModal();
   showToast('Sesión cerrada.');
 }
 
-async function handleSupabaseConfigSave(ev) {
+async function handleFirebaseConfigSave(ev) {
   ev.preventDefault();
   const fd = new FormData(ev.target);
-  const url = String(fd.get('url') || '').trim().replace(/\/+$/, '');
-  const anonKey = String(fd.get('anonKey') || '').trim();
-  if (!url || !anonKey) { showToast('Ingresa tanto la URL como la Anon Key.'); return; }
-  localStorage.setItem(STORAGE_KEYS.supaCfg, JSON.stringify({ url, anonKey }));
-  const ok = await initSupabaseConnection({ url, anonKey });
-  closeCollabModal();
-  showToast(ok ? 'Conexión con Supabase establecida y datos sincronizados.' : 'Credenciales guardadas. Verifica las tablas SQL o permisos en Supabase.');
+  const raw = String(fd.get('fb_raw') || '').trim();
+  const parsed = parseFirebaseConfigInput(raw);
+  if (!parsed) {
+    showToast('No se detectó un firebaseConfig válido (debe incluir apiKey, authDomain y projectId).');
+    return;
+  }
+  localStorage.setItem(STORAGE_KEYS.fbCfg, JSON.stringify(parsed));
+  if (window.firebase && window.firebase.apps && window.firebase.apps.length) {
+    showToast('Configuración guardada. Recargando para conectar con el nuevo proyecto Firebase...');
+    setTimeout(() => window.location.reload(), 650);
+    return;
+  }
+  const ok = await initFirebaseConnection(parsed);
+  openCollabPanel();
+  showToast(ok ? 'Conectado a Firebase correctamente.' : 'Configuración guardada. Ahora puedes iniciar sesión con Google.');
 }
 
-function disconnectSupabaseConfig() {
-  localStorage.removeItem(STORAGE_KEYS.supaCfg);
-  COLLAB.supabase = null;
-  COLLAB.user = null;
-  COLLAB.member = null;
-  COLLAB.cloudSynced = false;
-  COLLAB.cfg = { url: '', anonKey: '' };
-  updateCollabHeaderUI();
-  closeCollabModal();
-  showToast('Conexión Supabase desconectada. Usando base local.');
+function disconnectFirebaseConfig() {
+  localStorage.removeItem(STORAGE_KEYS.fbCfg);
+  window.location.reload();
+}
+
+function openCollabPanel() {
+  const hasCfg = isCloudConfigured();
+  const statusBadge = COLLAB.member
+    ? `<span class="pill validado">Equipo autorizado · ${escapeHtml(COLLAB.member.email)} (${escapeHtml(COLLAB.member.role)})</span>`
+    : (COLLAB.user
+      ? `<span class="pill Regla">Google verificado · Falta clave del equipo</span>`
+      : (hasCfg
+        ? `<span class="pill Actor">Firebase conectado (lectura pública)</span>`
+        : (COLLAB.localEditMode
+          ? `<span class="pill Regla">Modo Edición Local activo</span>`
+          : `<span class="pill borrador">Lectura Pública (base estática)</span>`)));
+
+  let mainBlock = '';
+  if (hasCfg) {
+    if (!COLLAB.user) {
+      mainBlock = `
+        <div class="m-section">
+          <h4>Iniciar sesión con correo de Google (UNAL o Gmail)</h4>
+          <p style="margin-bottom:12px;">Cualquier investigador del grupo puede entrar con su cuenta de Google (<code>@unal.edu.co</code> o <code>@gmail.com</code>). La primera vez solo deberá ingresar la <strong>clave de acceso del equipo</strong>.</p>
+          <button type="button" class="tab-btn active btn-ico" onclick="handleGoogleSignIn()">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v8"></path><path d="M8 12h8"></path></svg>
+            <span>Continuar con Google</span>
+          </button>
+        </div>
+      `;
+    } else if (!COLLAB.member) {
+      mainBlock = `
+        <div class="m-section" style="border-color:var(--regla);background:var(--regla-bg);">
+          <h4>Activar permiso de edición con tu Clave de Equipo</h4>
+          <p style="margin-bottom:10px;">Has iniciado sesión como <strong>${escapeHtml(COLLAB.user.email)}</strong>. Ingresa una única vez la clave secreta que te entregó el coordinador para quedar autorizado como editor.</p>
+          <form id="redeemTeamKeyForm" class="collab-form-grid">
+            <div class="collab-field full">
+              <label>Clave de acceso del equipo</label>
+              <input type="password" name="invite_key" required placeholder="Ingresa la clave compartida por el coordinador" />
+            </div>
+            <div class="collab-field full" style="flex-direction:row;gap:8px;flex-wrap:wrap;">
+              <button type="submit" class="tab-btn active">Validar clave y activar edición</button>
+              <button type="button" class="tab-btn" onclick="handleFirebaseLogout()">Cambiar cuenta de Google</button>
+            </div>
+          </form>
+        </div>
+      `;
+    } else {
+      const isAdmin = COLLAB.member.role === 'admin';
+      const membersHtml = isAdmin ? `
+        <div class="m-section">
+          <h4>Panel de Administrador (Clave del equipo y carga inicial)</h4>
+          <form id="adminTeamKeyForm" class="collab-form-grid" style="margin-bottom:12px;">
+            <div class="collab-field full">
+              <label>Definir o cambiar la Clave de acceso del equipo (oculta en servidor)</label>
+              <input type="text" name="team_key" required placeholder="Ej. GUAPI-SSTE-2026" />
+            </div>
+            <div class="collab-field full" style="flex-direction:row;align-items:center;gap:12px;flex-wrap:wrap;">
+              <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;"><input type="checkbox" name="active" checked /><span>Permitir nuevos ingresos con esta clave</span></label>
+              <button type="submit" class="tab-btn active">Guardar clave del equipo</button>
+            </div>
+          </form>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border);margin-bottom:10px;">
+            <button type="button" class="tab-btn" onclick="seedFirestoreFromStatic()">Subir 298 registros base a Firebase (1 clic)</button>
+            <button type="button" class="tab-btn" onclick="syncFromFirestore().then(() => showToast('Datos sincronizados desde Firebase.'))">Recargar desde Firebase</button>
+          </div>
+          <div style="font-size:0.8rem;color:var(--ink-2);">
+            <strong>Miembros registrados (${COLLAB.teamList.length}):</strong>
+            ${COLLAB.teamList.length ? COLLAB.teamList.map(m => `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);">
+                <span>${escapeHtml(m.full_name || m.email)} (<code>${escapeHtml(m.email)}</code>) · <strong>${escapeHtml(m.role)}</strong></span>
+                ${m.email !== ROOT_ADMIN_EMAIL ? `<button type="button" class="geo-btn-sm" onclick="handleRevokeMember('${escapeHtml(m.email)}')">Revocar</button>` : '<span class="pill validado">Admin raíz</span>'}
+              </div>
+            `).join('') : '<p class="sub">Aún no hay otros editores registrados.</p>'}
+          </div>
+        </div>
+      ` : '';
+
+      mainBlock = `
+        <div class="m-section">
+          <h4>Sesión de equipo activa (Google + Firebase)</h4>
+          <p><strong>Cuenta:</strong> ${escapeHtml(COLLAB.user.email)}<br/>
+          <strong>Rol:</strong> ${escapeHtml(COLLAB.member.role.toUpperCase())} — puedes crear, editar, validar fichas y mover ubicaciones en tiempo real.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" class="tab-btn active" onclick="syncFromFirestore().then(() => showToast('Datos sincronizados desde Firebase.'))">Sincronizar ahora</button>
+            <button type="button" class="tab-btn" onclick="handleFirebaseLogout()">Cerrar sesión</button>
+          </div>
+        </div>
+        ${membersHtml}
+      `;
+    }
+  } else {
+    mainBlock = `
+      <div class="m-section">
+        <h4>Edición inmediata en este navegador (sin conectar Firebase todavía)</h4>
+        <p style="margin-bottom:10px;">Mientras conectas tu proyecto gratuito de <strong>Firebase (Google)</strong>, puedes activar el <strong>Modo Edición Local</strong> para crear, editar y validar fichas o mover puntos en el mapa. Todos los cambios se guardan en este navegador y se pueden exportar a Excel, Gephi o JSON.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="tab-btn active" onclick="toggleLocalEditMode()">${COLLAB.localEditMode ? 'Desactivar Modo Edición Local' : 'Activar Modo Edición Local'}</button>
+          <button type="button" class="tab-btn" onclick="resetLocalOverlay()">Restaurar datos base</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const cfgPreview = hasCfg ? JSON.stringify(COLLAB.cfg, null, 2) : '';
+  const configBlock = `
+    <div class="m-section">
+      <h4>Conexión a Firebase (Google) — Base Colaborativa</h4>
+      <p style="margin-bottom:8px;">Pega aquí el bloque <code>firebaseConfig</code> copiado desde <strong>Firebase Console -> Configuración del proyecto -> App Web</strong>. La validación de la clave del equipo se realiza de forma segura en las reglas de Firestore.</p>
+      <form id="firebaseConfigForm" class="collab-form-grid">
+        <div class="collab-field full">
+          <label>Objeto firebaseConfig (puedes pegar el bloque completo tal cual lo da Firebase)</label>
+          <textarea name="fb_raw" style="min-height:95px;font-family:monospace;font-size:0.78rem;" placeholder='{\n  "apiKey": "...",\n  "authDomain": "tu-proyecto.firebaseapp.com",\n  "projectId": "tu-proyecto",\n  "appId": "..."\n}'>${escapeHtml(cfgPreview)}</textarea>
+        </div>
+        <div class="collab-field full" style="flex-direction:row;gap:8px;flex-wrap:wrap;">
+          <button type="submit" class="tab-btn active">Guardar y Conectar Firebase</button>
+          ${hasCfg ? `<button type="button" class="tab-btn" onclick="disconnectFirebaseConfig()">Desconectar Firebase</button>` : ''}
+        </div>
+      </form>
+    </div>
+  `;
+
+  openCollabModal(statusBadge, 'Acceso del Equipo (Google + Clave) y Firebase', mainBlock + configBlock);
+
+  const rf = document.getElementById('redeemTeamKeyForm');
+  if (rf) rf.addEventListener('submit', handleRedeemTeamKey);
+  const akf = document.getElementById('adminTeamKeyForm');
+  if (akf) akf.addEventListener('submit', handleAdminSaveTeamKey);
+  const fcf = document.getElementById('firebaseConfigForm');
+  if (fcf) fcf.addEventListener('submit', handleFirebaseConfigSave);
 }
 
 function toggleLocalEditMode() {
@@ -14996,6 +15288,7 @@ function resetLocalOverlay() {
   localStorage.removeItem(STORAGE_KEYS.localOverlay);
   window.location.reload();
 }
+
 
 // --- Etapa 3: Exportadores Académicos (Gephi CSV, Excel Multi-Hoja .xls y Respaldo JSON) ---
 function csvCell(v) {
@@ -15181,8 +15474,8 @@ document.getElementById('openExportBtn').addEventListener('click', openExportPan
 document.getElementById('openCollabBtn').addEventListener('click', openCollabPanel);
 document.getElementById('openNewRecordBtn').addEventListener('click', () => openRecordFormModal('actor', null, -1));
 
-// Inicializar conexión colaborativa o respaldo local al arranque
-initSupabaseConnection();
+// Inicializar conexión colaborativa Firebase o respaldo local al arranque
+initFirebaseConnection();
 </script>
 </body>
 </html>

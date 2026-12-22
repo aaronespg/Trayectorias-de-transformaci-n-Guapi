@@ -38,9 +38,10 @@ El repositorio cuenta con una regla estricta de bloqueo por defecto en `.gitigno
 
 ## Colaboración, Edición del Equipo y Exportación Académica
 
-- **Acceso Equipo y Base Colaborativa (Supabase + Respaldo Local):**
-  - Integración con **Supabase (`@supabase/supabase-js` v2)** y políticas **Row Level Security (RLS)** (lectura pública abierta; escritura/edición restringida a miembros en `public.team_members`; borrado reservado a `admin`; bitácora en `public.audit_log`).
-  - Incluye **Modo Edición Local** (almacenamiento en navegador) para crear, editar y validar fichas o mover marcadores incluso antes de conectar las credenciales de Supabase, manteniendo siempre el respaldo estático integrado de los `298` registros.
+- **Acceso Equipo con Google + Clave y Base Colaborativa (Firebase / Cloud Firestore + Respaldo Local):**
+  - Integración oficial con **Firebase (Google)**: **Firebase Authentication** (botón *Continuar con Google* compatible con correos universitarios `@unal.edu.co` y Gmail) y **Cloud Firestore** en el Plan Spark gratuito (sin tarjeta de crédito y sin pausas por inactividad).
+  - Seguridad mediante **Firestore Security Rules** del lado del servidor: lectura pública abierta; escritura/edición habilitada al canjear una única vez la **clave de acceso del equipo** (almacenada en un documento privado inaccesible al navegador); borrado reservado a `admin`; bitácora en `audit_log`; y carga inicial a 1 clic de los `298` registros desde el panel de administrador.
+  - Incluye **Modo Edición Local** (almacenamiento en navegador) para crear, editar y validar fichas o mover marcadores incluso antes de conectar Firebase, manteniendo siempre el respaldo estático integrado de los `298` registros.
 - **Exportación a 1 Clic (`Exportar` en el encabezado):**
   - **Gephi:** Tabla de Nodos (`guapi_gephi_nodos.csv`) y Tabla de Aristas (`guapi_gephi_aristas.csv`) en UTF-8 con BOM, respetando opcionalmente el Súper Filtro SSTE activo.
   - **Excel Multi-Hoja (`.xls`):** 4 hojas estructuradas (*Actores_Humanos*, *No_Humanos_Reglas*, *Relaciones*, *Georreferenciacion*).
