@@ -13917,10 +13917,12 @@ document.querySelectorAll('.sste-sf-btn').forEach(btn => {
 // ============================================================================
 const ROOT_ADMIN_EMAIL = 'aaronespejo.samac@gmail.com';
 const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  appId: ''
+  apiKey: 'AIzaSyBQ7kZreA2KA5tOPgsmOG3w8WxFcc_SRvM',
+  authDomain: 'guapi-sste-plataforma.firebaseapp.com',
+  projectId: 'guapi-sste-plataforma',
+  storageBucket: 'guapi-sste-plataforma.firebasestorage.app',
+  messagingSenderId: '748025234935',
+  appId: '1:748025234935:web:3f89223515119eda8fdaf2'
 };
 
 const STORAGE_KEYS = {
@@ -15248,7 +15250,21 @@ function openCollabPanel() {
   }
 
   const cfgPreview = hasCfg ? JSON.stringify(COLLAB.cfg, null, 2) : '';
-  const configBlock = `
+  const isPreconfigured = Boolean(DEFAULT_FIREBASE_CONFIG.apiKey && DEFAULT_FIREBASE_CONFIG.projectId);
+  const configBlock = isPreconfigured ? `
+    <details class="m-section" style="margin-top:10px;">
+      <summary style="cursor:pointer;font-size:0.8rem;font-weight:700;color:var(--muted);">Configuración técnica de Firebase (conectado a ${escapeHtml(COLLAB.cfg.projectId)})</summary>
+      <p style="margin:8px 0;font-size:0.8rem;">La plataforma ya está conectada al proyecto <code>${escapeHtml(COLLAB.cfg.projectId)}</code>. Solo modifica esto si deseas apuntar a otro proyecto Firebase.</p>
+      <form id="firebaseConfigForm" class="collab-form-grid">
+        <div class="collab-field full">
+          <textarea name="fb_raw" style="min-height:85px;font-family:monospace;font-size:0.76rem;">${escapeHtml(cfgPreview)}</textarea>
+        </div>
+        <div class="collab-field full" style="flex-direction:row;gap:8px;flex-wrap:wrap;">
+          <button type="submit" class="tab-btn">Actualizar conexión Firebase</button>
+        </div>
+      </form>
+    </details>
+  ` : `
     <div class="m-section">
       <h4>Conexión a Firebase (Google) — Base Colaborativa</h4>
       <p style="margin-bottom:8px;">Pega aquí el bloque <code>firebaseConfig</code> copiado desde <strong>Firebase Console -> Configuración del proyecto -> App Web</strong>. La validación de la clave del equipo se realiza de forma segura en las reglas de Firestore.</p>
